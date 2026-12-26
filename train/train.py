@@ -6,7 +6,7 @@ from data import Loader
 
 TRAIN = ['tts_00','tts_03','tts_06','tts_09','tts_12','tts_15','fr_fr_train','de_de_dev','es_419_dev','it_it_dev',
          'pt_br_dev','pl_pl_dev','nl_nl_dev','ja_jp_dev','cmn_hans_cn_dev','ar_eg_dev','ru_ru_dev']
-RATES, RATEP = [2, 3, 4, 6, 8, 12, 16], [.08, .17, .15, .22, .14, .14, .10]     # octets par trame de 40 ms
+RATES, RATEP = [2, 3, 4, 6, 8, 12, 16], [.22, .24, .16, .13, .11, .08, .06]     # octets par trame de 40 ms
 
 def channel(z, rng):
     """binarisation (gradient direct), troncature au débit, erreurs, bits souples, trames perdues"""
@@ -68,10 +68,10 @@ class Disc(nn.Module):
             out.append((net[-1](z), fm))
         return out
 
-def forward(M, X, P, rng, z=None):
+def forward(M, X, P, rng):
     z, h = M.encode(X, True); q = channel(z, rng)
     gv, gn, lf = M.dec(q)
-    return z, M.syn(gv, gn, P, torch.randn_like(P)), lf, M.aux(h).reshape(lf.shape)
+    return z, M.syn(gv, gn, P, torch.randn_like(P)), lf, M.aux(h).reshape(lf.shape), gv, gn
 
 def main():
     a = argparse.ArgumentParser(); a.add_argument('root'); a.add_argument('ckpt')
@@ -94,14 +94,17 @@ def main():
         lr = a.lr * min(1, (it + 1) / 100) * (.03 + .97 * .5 * (1 + math.cos(math.pi * el)))
         for g in og.param_groups: g['lr'] = lr
         X, Y, P, f0 = next(ld)
-        z, y, lf, la = forward(M, X, P, rng); y, r = y[:, ld_n * HOP:], Y[:, ld_n * HOP:]
+        z, y, lf, la, gv, gn = forward(M, X, P, rng); y, r = y[:, ld_n * HOP:], Y[:, ld_n * HOP:]
         ls = L(y, r); v = (f0 > 0).float()
         ce = lambda l: -((f0_target(f0) * torch.log_softmax(l, -1)).sum(-1) * v)[:, ld_n:].sum() / v[:, ld_n:].sum()
         lp, lq = ce(lf), ce(la)
         bal = z.mean((0, 1)).square().mean()                             # bits équilibrés
         zc = (z - z.mean((0, 1))).reshape(-1, NBITS); C = zc.T @ zc / zc.square().sum(0).clamp_min(1e-3).sqrt().outer(zc.square().sum(0).clamp_min(1e-3).sqrt())
         cor = (C.square().sum() - NBITS) / NBITS ** 2                    # bits décorrélés : chaque bit apporte du neuf
-        loss = .6 * cor + ls + .15 * lp + .1 * lq + .05 * bal; log = dict(spec=ls, f0=lp, f0e=lq, bal=bal, cor=cor)
+        # trames franchement non voisées : bruit, pas impulsions (que la perte spectrale préfère car plus régulières)
+        uv = (F.max_pool1d(v[:, None], 5, 1, 2)[:, 0] == 0).float()[:, ld_n:]
+        luv = (F.relu(gv - gn + 2.0).mean(-1)[:, ld_n:] * uv).sum() / uv.sum().clamp_min(1)
+        loss = .12 * luv + .6 * cor + ls + .15 * lp + .1 * lq + .05 * bal; log = dict(spec=ls, f0=lp, f0e=lq, bal=bal, cor=cor, uv=luv)
         if D:
             o = int(rng.integers(y.shape[1] - FS + 1)); y, r = y[:, o:o + FS], r[:, o:o + FS]
             lod = sum(((1 - R[0]) ** 2).mean() + (G[0] ** 2).mean() for R, G in zip(D(r), D(y.detach()))) / 3
@@ -111,7 +114,7 @@ def main():
                 with torch.no_grad(): dr = D(r)
                 dg = D(y); lg = sum(((1 - G[0]) ** 2).mean() for G in dg) / 3
                 fm = sum((a_ - b_).abs().mean() for R, G in zip(dr, dg) for a_, b_ in zip(R[1], G[1])) / 15
-                loss = loss + .35 * lg + 1.0 * fm; log.update(G=lg, fm=fm)
+                loss = loss + .4 * lg + 2.0 * fm; log.update(G=lg, fm=fm)
                 for p in D.parameters(): p.requires_grad_(True)
         og.zero_grad(); loss.backward(); gn = nn.utils.clip_grad_norm_(M.parameters(), 1.0); og.step(); log['gn'] = gn
         with torch.no_grad():

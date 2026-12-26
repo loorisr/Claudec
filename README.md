@@ -5,10 +5,33 @@ Codec vocal à très bas débit pour la radio amateur : **400 à 3200 bit/s**, e
 - **Un seul modèle, tous les débits.** Les bits d'un paquet sont rangés par importance : couper la fin du paquet donne le débit inférieur, et l'on peut changer de débit à chaque paquet.
 - **Pensé pour les mauvaises liaisons.** Le décodeur accepte les décisions souples du modem, masque les paquets perdus et reprend une émission en cours de route.
 - **Son large bande.** 8 kHz de bande audio restituée, au lieu de 4 kHz pour Codec2 ou AMBE.
-- **Léger.** Environ 1 ms de calcul par paquet de 40 ms sur un cœur de PC. C99, sans dépendance, modèle de 4 Mo inclus dans la bibliothèque.
+- **Léger.** 1 à 1,3 ms de calcul par paquet de 40 ms sur un cœur de PC. C99, sans dépendance, modèle de 4 Mo inclus dans la bibliothèque.
 - **80 ms de retard** au total, codeur et décodeur compris.
 
-<!--RESULTATS-->
+## Résultats
+
+50 phrases de test (24 en français, 26 en anglais), passées dans le binaire C, comparées à Codec2 1.2.0. Aucune n'a servi à l'entraînement ; les locuteurs de LibriTTS-R sont inédits, ceux de FLEURS-R peuvent être communs.
+
+| Codec | Débit | Mots faux ↓ | avec 3 % de bits faux ↓ | ESTOI ↑ | PESQ-NB ↑ | PESQ-WB ↑ | DNSMOS ↑ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | | 11 % | | 1,00 | 4,55 | 4,64 | 3,36 |
+| **Claudec** | 400 | 60 % | | 0,69 | 1,94 | 1,44 | 3,24 |
+| **Claudec** | 600 | 54 % | 60 % | 0,73 | 2,08 | 1,54 | 3,21 |
+| Codec2 700C | 700 | 61 % | 93 % | 0,63 | 1,93 | 1,32 | 2,76 |
+| **Claudec** | 800 | 47 % | | 0,74 | 2,21 | 1,64 | 3,25 |
+| Codec2 1300 | 1300 | 40 % | 69 % | 0,66 | 2,00 | 1,32 | 2,87 |
+| **Claudec** | 1600 | 38 % | 42 % | 0,77 | 2,37 | 1,74 | 3,23 |
+| **Claudec** | 3200 | 37 % | | 0,77 | 2,39 | 1,77 | 3,22 |
+| Codec2 3200 | 3200 | 19 % | | 0,78 | 2,66 | 1,51 | 2,90 |
+
+« Mots faux » : erreurs de la reconnaissance vocale Whisper small, plafonnées à 100 % par phrase, car Whisper part en boucle sur certaines phrases dégradées et compte alors des dizaines de mots en trop. L'incertitude est d'environ ± 9 points par valeur ; les écarts entre codecs, mesurés sur les mêmes phrases, sont plus précis (± 5). Ces chiffres servent à comparer les codecs entre eux ; aucun test d'écoute humaine n'a été fait.
+
+Ce qu'il faut en retenir :
+
+- **Sous 700 bit/s, c'est son terrain.** À 600 bit/s il est plus intelligible que Codec2 700C (−7 points, intervalle à 95 % de 2 à 12). À 400 bit/s il fait jeu égal.
+- **Il encaisse les erreurs.** Avec 3 % de bits faux et sans code correcteur, il perd 3 à 6 points ; Codec2 en perd environ 30.
+- **Au-delà de 1600 bit/s il plafonne.** Codec2 3200 reste nettement plus intelligible sur une liaison propre. Mieux vaut alors envoyer 1600 bit/s et consacrer le reste à un code correcteur.
+
 
 ## Essayer
 
@@ -57,11 +80,11 @@ claudec_decode_soft(dec, llr, 64, pcm);   /* décisions souples du modem */
 
 | Octets par paquet | Débit | Usage |
 |---:|---:|---|
-| 3 | 600 bit/s | HF difficile, liaisons très faibles |
+| 2 | 400 bit/s | dernier recours : liaisons très faibles |
+| 3 | 600 bit/s | HF difficile |
 | 6 | 1200 bit/s | HF courante |
 | 8 | 1600 bit/s | bon compromis ; laisse la moitié d'une trame M17 pour des données ou un code correcteur |
-| 12 | 2400 bit/s | VHF/UHF, équivalent en débit à l'AMBE du DMR |
-| 16 | 3200 bit/s | exactement la charge utile d'une trame M17 (128 bits toutes les 40 ms) |
+| 16 | 3200 bit/s | charge utile complète d'une trame M17 (128 bits toutes les 40 ms), pour un gain minime sur 1600 |
 
 Claudec est un codec : le modem, la synchronisation et le code correcteur restent à votre charge.
 
@@ -96,9 +119,19 @@ pip install torch numpy scipy numba soundfile praat-parselmouth pyarrow
 python train/prepare.py archives/ corpus/                                   # FLEURS-R et LibriTTS-R
 python train/train.py corpus/ a.pt --minutes 50 --lr 1.2e-3                 # 4 cœurs suffisent
 python train/train.py corpus/ b.pt --resume a.pt --adv --minutes 70 --lr 5e-4 -B 16
-python train/export.py b.pt model/claudec.bin && sh web/build.sh
+python train/train.py corpus/ c.pt --resume b.pt --adv --minutes 45 --lr 4e-4 -B 16
+python train/export.py c.pt model/claudec.bin && sh web/build.sh
+python train/bench.py build/claudec phrases/ sorties/                       # puis metrics.py et wer.py
 ```
+
+Le modèle fourni a été obtenu en quatre reprises d'environ 2 h au total, pendant lesquelles la fonction de coût a été ajustée ; la recette ci-dessus en est l'équivalent simplifié et donnera un modèle proche, pas identique.
 
 Corpus : [LibriTTS-R](https://www.openslr.org/141/) (anglais) et [FLEURS-R](https://huggingface.co/datasets/google/fleurs-r) (français, allemand, espagnol, italien, portugais, polonais, néerlandais, russe, arabe, japonais, chinois), tous deux sous CC BY 4.0.
 
-<!--LIMITES-->
+## Limites connues
+
+- **Entraînement court** : environ 2 h sur un processeur à 4 cœurs. Les consonnes manquent de netteté, d'où le plafond au-delà de 1600 bit/s. C'est la première piste d'amélioration, sans toucher au code.
+- **Bruit fort à l'entrée** : avec un bruit rose à 10 dB sous la voix, 84 % de mots faux à 600 bit/s (93 % pour Codec2 700C, 26 % sans codec). Parler près du micro.
+- **Non essayé sur un vrai téléphone ni sur l'air.** La charge est mesurée sur PC, le code ARM vérifié sous émulateur. La page de démonstration affiche la charge réelle de votre appareil.
+- **Parole uniquement** : ni musique, ni télégraphie, ni modes numériques.
+- **Changer de modèle change le format** : `claudec_model_id()` sert à s'en apercevoir.

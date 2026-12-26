@@ -35,12 +35,12 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0;displa
 <h1>Claudec à l'écoute</h1>
 <p><span>Chaque phrase est codée puis décodée en direct dans votre navigateur, par paquets de 40 ms. Réglez le débit et abîmez la liaison pendant l'écoute.</span></p>
 <div class="fall"><i style="top:6px">Original</i><i style="top:calc(50% + 14px)" id="lab">Décodé</i><canvas id="cv" role="img" aria-label="Cascade spectrale : original en haut, bits transmis au milieu, son décodé en bas"></canvas></div>
-<div class="row" id="play"><button class="go" id="go" disabled>Chargement…</button><button data-m="orig">Original</button><button data-m="clau" aria-pressed="true">Claudec</button><button data-m="c2_3200">Codec2 3200</button><button data-m="c2_1300">Codec2 1300</button></div>
+<div class="row" id="play"><button class="go" id="go" disabled>Chargement…</button><button data-m="orig">Original</button><button data-m="clau" aria-pressed="true">Claudec</button><button data-m="c2_3200">Codec2 3200</button><button data-m="c2_700C">Codec2 700C</button></div>
 <div class="row" id="src"></div>
 <div id="err" role="alert"></div>
 </header>
 <section class="band"><div class="ctl">
-<label>Débit <output id="oR"></output><input type="range" id="rate" min="2" max="16" value="8"><small>Un paquet court est le début d'un paquet long.</small></label>
+<label>Débit <output id="oR"></output><input type="range" id="rate" min="2" max="16" value="3"><small>De 400 à 3200 bit/s. Au-delà de 1600, le gain est minime.</small></label>
 <label>Bits faux <output id="oE"></output><input type="range" id="ber" min="0" max="15" step="0.5" value="0"><small>Erreurs binaires au hasard, sans correction.</small></label>
 <label>Paquets perdus <output id="oP"></output><input type="range" id="plr" min="0" max="50" value="0"><small>Évanouissements, collisions.</small></label>
 </div></section>
@@ -50,7 +50,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0;displa
 <div><b class="big" id="fC">…</b>de calcul par paquet sur cet appareil</div>
 <div><b class="big" id="fL">…</b>d'un cœur, codeur et décodeur ensemble</div>
 </div></section>
-<!--RESULTS-->
+<section class="band"><div class="two"><div><h2>Liaison propre</h2><div class="bar c"><span>Claudec 400</span><div><u style="width:48%"></u>60 %</div></div><div class="bar c"><span>Claudec 600</span><div><u style="width:43%"></u>54 %</div></div><div class="bar"><span>Codec2 700C</span><div><u style="width:49%"></u>61 %</div></div><div class="bar c"><span>Claudec 800</span><div><u style="width:38%"></u>47 %</div></div><div class="bar"><span>Codec2 1300</span><div><u style="width:32%"></u>40 %</div></div><div class="bar c"><span>Claudec 1600</span><div><u style="width:30%"></u>38 %</div></div><div class="bar"><span>Codec2 3200</span><div><u style="width:15%"></u>19 %</div></div><div class="bar"><span>Original</span><div><u style="width:9%"></u>11 %</div></div></div><div><h2>Avec 3 % de bits faux</h2><div class="bar c"><span>Claudec 600</span><div><u style="width:48%"></u>60 %</div></div><div class="bar"><span>Codec2 700C</span><div><u style="width:74%"></u>93 %</div></div><div class="bar c"><span>Claudec 1600</span><div><u style="width:34%"></u>42 %</div></div><div class="bar"><span>Codec2 1300</span><div><u style="width:55%"></u>69 %</div></div><p class="note">Part de mots mal reconnus par Whisper sur 50 phrases françaises et anglaises ; plus la barre est courte, mieux c'est. Incertitude d'environ 9 points.</p><p>Claudec prend l'avantage sous 700 bit/s et sur les liaisons abîmées. Sur une liaison propre à 3200 bit/s, Codec2 reste plus intelligible.</p></div></div></section>
 <section class="band"><p class="note" id="cred">Échantillons : FLEURS-R (Google) et LibriTTS-R, licence CC BY 4.0. Codec2 (David Rowe, VK5DGR) est limité à 4 kHz de bande audio ; Claudec restitue 8 kHz.</p></section>
 <script>/*CLAUDEC_JS*/</script>
 <script>{
@@ -58,7 +58,7 @@ const $=i=>document.getElementById(i),WASM='/*WASM*/',SMP=[/*SAMPLES*/];
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const wav=s=>{const d=new DataView(b64(s).buffer),fs=d.getUint32(24,true);let o=12;while(d.getUint32(o,false)!==0x64617461)o+=8+d.getUint32(o+4,true);const n=d.getUint32(o+4,true)/2|0,x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=d.getInt16(o+8+2*i,true)/32768;
  if(fs===16000)return x;const y=new Float32Array(2*n);for(let i=0;i<n;i++){y[2*i]=x[i];let a=0;for(let k=0;k<8;k++){const t=k+.5,w=Math.sin(Math.PI*t)/(Math.PI*t)*(.5+.5*Math.cos(Math.PI*t/8));a+=w*((x[i-k]||0)+(x[i+k+1]||0))}y[2*i+1]=a}return y};
-const set={};SMP.forEach(([n,b])=>{const m=n.match(/^(.*?)(?:__(c2_\d+))?$/);(set[m[1]]||={})[m[2]||'orig']=b});
+const set={};SMP.forEach(([n,b])=>{const m=n.match(/^(.*?)(?:__(c2_\w+))?$/);(set[m[1]]||={})[m[2]||'orig']=b});
 const NAMES={fr3:'Phrase 1, voix aiguë',fr4:'Phrase 2, voix grave',tts7:'Anglais, voix grave'};
 let ctx,enc,dec,cur=null,mode='clau',on=false,pos=0,next=0,timer=0,mic=null,cost=[],F=640;
 const nb=()=>+$('rate').value;
