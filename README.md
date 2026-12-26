@@ -28,10 +28,27 @@ Codec vocal à très bas débit pour la radio amateur : **400 à 3200 bit/s**, e
 
 Ce qu'il faut en retenir :
 
-- **Sous 700 bit/s, c'est son terrain.** À 600 bit/s il est plus intelligible que Codec2 700C (−7 points, intervalle à 95 % de 2 à 12). À 400 bit/s il fait jeu égal.
+- **Sous 700 bit/s, liaison propre : pas mieux que Codec2 700C.** À 600 bit/s il le devance ici de 7 points, mais une reconnaissance vocale plus robuste donne l'ordre inverse sur l'anglais (voir ci-dessous). Le son est plus naturel et plus large, les consonnes sont moins sûres.
 - **Il encaisse les erreurs.** Avec 3 % de bits faux et sans code correcteur, il perd 3 à 6 points ; Codec2 en perd environ 30.
 - **Au-delà de 1600 bit/s il plafonne.** Codec2 3200 reste nettement plus intelligible sur une liaison propre. Mieux vaut alors envoyer 1600 bit/s et consacrer le reste à un code correcteur.
 
+### Sur LibriSpeech, face à ClariCodec
+
+[ClariCodec](https://github.com/demo941/ClariCodec) est un codec de recherche à 300 bit/s. Mesure faite avec ses propres scripts et la même reconnaissance vocale (NVIDIA Conformer-Transducer XL), en anglais, sur des phrases de LibriSpeech test-clean tirées au hasard :
+
+| Codec | Débit | Mots faux ↓ | avec 3 % de bits faux ↓ | STOI ↑ | PESQ-WB ↑ | Retard | Paramètres |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | | 1,4 % | | 1,00 | 4,64 | | |
+| ClariCodec streaming RL | 300 | 4,2 % | 23,9 % | 0,85 | 1,65 | 374 ms | 297 M |
+| Codec2 700C | 700 | 8,4 % | 69,0 % | 0,74 | 1,35 | | |
+| **Claudec** | 600 | 11,0 % | 17,3 % | 0,82 | 1,42 | 80 ms | 4,2 M |
+| **Claudec** | 400 | 17,6 % | | 0,80 | 1,34 | 80 ms | 4,2 M |
+
+Mots faux sur 200 phrases (4 372 mots), 100 phrases pour les bits faux, 300 pour STOI et PESQ. Tous les écarts de mots faux sont significatifs à 95 %. Bits faux sans code correcteur. STOI et PESQ sont calculés après avoir retiré le retard de Claudec et de Codec2.
+
+- ClariCodec est nettement plus intelligible, avec deux fois moins de bits. Il a été entraîné sur 50 000 h d'anglais ; en français il ne fait pas mieux que Claudec (88 % de mots faux sur nos 24 phrases, contre 77 % à 600 bit/s et 87 % à 400).
+- Il ne tourne pas en direct tel quel : son code met 34 s à traiter 10 s de voix par blocs de 80 ms sur un cœur de PC (Claudec : 0,3 s), et ses poids occupent 1,2 Go.
+- Avec 3 % de bits faux, c'est Claudec 600 qui reste le plus compréhensible des trois.
 
 ## Essayer
 
