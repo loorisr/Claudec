@@ -1,0 +1,5 @@
+file(READ ${IN} hex HEX)
+file(SIZE ${IN} size)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," hex "${hex}")
+string(REGEX REPLACE "(................................................................................)" "\\1\n" hex "${hex}")
+file(WRITE ${OUT} "/* genere */\n#if defined(__GNUC__)\n__attribute__((aligned(16)))\n#elif defined(_MSC_VER)\n__declspec(align(16))\n#endif\nextern const unsigned char claudec_model_data[];\nconst unsigned char claudec_model_data[] = {\n${hex}};\nextern const unsigned int claudec_model_size;\nconst unsigned int claudec_model_size = ${size};\n")

@@ -1,0 +1,36 @@
+cmake_minimum_required(VERSION 3.16)
+project(claudec C)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+option(CLAUDEC_NATIVE "Optimiser pour le processeur de cette machine" OFF)
+set(CMAKE_C_STANDARD 99)
+
+# modèle -> tableau C (en CMake pur : fonctionne aussi en compilation croisée, NDK Android compris)
+set(MODEL ${CMAKE_CURRENT_SOURCE_DIR}/model/claudec.bin)
+set(MODEL_C ${CMAKE_CURRENT_BINARY_DIR}/claudec_model.c)
+add_custom_command(OUTPUT ${MODEL_C}
+  COMMAND ${CMAKE_COMMAND} -DIN=${MODEL} -DOUT=${MODEL_C} -P ${CMAKE_CURRENT_SOURCE_DIR}/tools/embed.cmake
+  DEPENDS ${MODEL} tools/embed.cmake COMMENT "Incorporation du modèle")
+
+add_library(claudec src/claudec.c ${MODEL_C})
+target_include_directories(claudec PUBLIC include)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(claudec PRIVATE -O3 -ffp-contract=fast -fno-math-errno -fno-trapping-math -Wall -Wextra)
+  if(CLAUDEC_NATIVE)
+    target_compile_options(claudec PRIVATE -march=native)
+  endif()
+endif()
+if(UNIX)
+  target_link_libraries(claudec PUBLIC m)
+endif()
+
+add_executable(claudec-cli tools/claudec_cli.c)
+target_link_libraries(claudec-cli claudec)
+set_target_properties(claudec-cli PROPERTIES OUTPUT_NAME claudec)
+
+enable_testing()
+add_executable(claudec-test tests/test_claudec.c)
+target_link_libraries(claudec-test claudec)
+add_test(NAME base COMMAND claudec-test)
+add_test(NAME longue_duree COMMAND claudec-test long)

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Claudec à l'écoute</title>
+<meta name="claude:search" content="Démonstration interactive de Claudec, un codec vocal à très bas débit pour la radio amateur. On écoute des phrases passées en direct dans le codec, on règle le débit de 400 à 3200 bit/s, les erreurs binaires et les paquets perdus, et on compare à l'original et à Codec2. Page jaune et noire avec une cascade spectrale comme sur un récepteur SDR.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16181a);--ink:light-dark(#111,#f1f1ee);--mut:light-dark(#555,#b4b4ae);--line:light-dark(#d8d8d4,#3a3d40);--y:#ffd21f;--k:#111;--r:light-dark(#c4122f,#ff6b7d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,b.big{font-family:Archivo,system-ui,sans-serif;font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}h2{font-size:26px;margin-bottom:14px}
+.band{padding-block:clamp(20px,3vw,44px);padding-inline:max(4vw,16px)}.band>*{max-width:1240px;margin-inline:auto}
+.top{background:var(--y);color:var(--k)}.top p{margin:8px auto 18px;max-width:1240px}.top p span{display:block;max-width:64ch}
+.fall{background:#000;position:relative;border:6px solid var(--k);border-radius:6px}
+canvas{display:block;width:100%;height:clamp(250px,38vw,400px)}
+.fall i{position:absolute;left:8px;font:600 13px Archivo,sans-serif;color:#fff;background:#000b;padding:1px 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center}
+button,label.f{font:600 16px Archivo,sans-serif;min-height:44px;padding:8px 16px;border:2px solid var(--k);background:transparent;color:inherit;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center}
+.top button[aria-pressed=true],.top .go{background:var(--k);color:var(--y)}
+button:focus-visible,label:focus-within,input:focus-visible{outline:3px solid #1463ff;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}label.f input{position:absolute;opacity:0;width:1px;height:1px}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:20px 40px}
+.ctl label{display:block;font-weight:600}.ctl output{float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0;display:block}.ctl small,.note{color:var(--mut);font-size:14px;display:block}
+.fig{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:18px 32px;border-top:3px solid var(--ink);padding-top:18px}
+.fig b{display:block;font-size:32px;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:minmax(0,13ch) minmax(0,1fr);gap:4px 12px;align-items:center;margin:6px 0}
+.bar div{display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}.bar u{display:block;height:20px;background:var(--mut)}.bar.c u{background:var(--y);box-shadow:inset 0 0 0 1px #0003}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px 56px}
+#err{color:var(--r);font-weight:600}
+</style></head><body>
+<header class="band top">
+<h1>Claudec à l'écoute</h1>
+<p><span>Chaque phrase est codée puis décodée en direct dans votre navigateur, par paquets de 40 ms. Réglez le débit et abîmez la liaison pendant l'écoute.</span></p>
+<div class="fall"><i style="top:6px">Original</i><i style="top:calc(50% + 14px)" id="lab">Décodé</i><canvas id="cv" role="img" aria-label="Cascade spectrale : original en haut, bits transmis au milieu, son décodé en bas"></canvas></div>
+<div class="row" id="play"><button class="go" id="go" disabled>Chargement…</button><button data-m="orig">Original</button><button data-m="clau" aria-pressed="true">Claudec</button><button data-m="c2_3200">Codec2 3200</button><button data-m="c2_1300">Codec2 1300</button></div>
+<div class="row" id="src"></div>
+<div id="err" role="alert"></div>
+</header>
+<section class="band"><div class="ctl">
+<label>Débit <output id="oR"></output><input type="range" id="rate" min="2" max="16" value="8"><small>Un paquet court est le début d'un paquet long.</small></label>
+<label>Bits faux <output id="oE"></output><input type="range" id="ber" min="0" max="15" step="0.5" value="0"><small>Erreurs binaires au hasard, sans correction.</small></label>
+<label>Paquets perdus <output id="oP"></output><input type="range" id="plr" min="0" max="50" value="0"><small>Évanouissements, collisions.</small></label>
+</div></section>
+<section class="band"><div class="fig">
+<div><b class="big" id="fB">8 octets</b>par paquet de 40 ms</div>
+<div><b class="big" id="fK">12 ko</b>par minute de parole</div>
+<div><b class="big" id="fC">…</b>de calcul par paquet sur cet appareil</div>
+<div><b class="big" id="fL">…</b>d'un cœur, codeur et décodeur ensemble</div>
+</div></section>
+<!--RESULTS-->
+<section class="band"><p class="note" id="cred">Échantillons : FLEURS-R (Google) et LibriTTS-R, licence CC BY 4.0. Codec2 (David Rowe, VK5DGR) est limité à 4 kHz de bande audio ; Claudec restitue 8 kHz.</p></section>
+<script>/*CLAUDEC_JS*/</script>
+<script>{
+const $=i=>document.getElementById(i),WASM='/*WASM*/',SMP=[/*SAMPLES*/];
+const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const wav=s=>{const d=new DataView(b64(s).buffer),fs=d.getUint32(24,true);let o=12;while(d.getUint32(o,false)!==0x64617461)o+=8+d.getUint32(o+4,true);const n=d.getUint32(o+4,true)/2|0,x=new Float32Array(n);for(let i=0;i<n;i++)x[i]=d.getInt16(o+8+2*i,true)/32768;
+ if(fs===16000)return x;const y=new Float32Array(2*n);for(let i=0;i<n;i++){y[2*i]=x[i];let a=0;for(let k=0;k<8;k++){const t=k+.5,w=Math.sin(Math.PI*t)/(Math.PI*t)*(.5+.5*Math.cos(Math.PI*t/8));a+=w*((x[i-k]||0)+(x[i+k+1]||0))}y[2*i+1]=a}return y};
+const set={};SMP.forEach(([n,b])=>{const m=n.match(/^(.*?)(?:__(c2_\d+))?$/);(set[m[1]]||={})[m[2]||'orig']=b});
+const NAMES={fr3:'Phrase 1, voix aiguë',fr4:'Phrase 2, voix grave',tts7:'Anglais, voix grave'};
+let ctx,enc,dec,cur=null,mode='clau',on=false,pos=0,next=0,timer=0,mic=null,cost=[],F=640;
+const nb=()=>+$('rate').value;
+const ui=()=>{const n=nb();$('oR').value=n*200+' bit/s';$('oE').value=(+$('ber').value).toLocaleString('fr')+' %';$('oP').value=$('plr').value+' %';$('fB').textContent=n+' octets';$('fK').textContent=(n*1500/1000).toLocaleString('fr',{maximumFractionDigits:1})+' ko'};
+['rate','ber','plr'].forEach(i=>$(i).addEventListener('input',ui));ui();
+const pick=(k,t)=>{cur=t;pos=0;enc?.reset();dec?.reset();document.querySelectorAll('#src button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));document.querySelectorAll('[data-m^=c2]').forEach(b=>b.disabled=!t[b.dataset.m]);if(!t[mode]&&mode!=='clau')setMode('clau')};
+const setMode=m=>{mode=m;document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('lab').textContent=m==='orig'?'Original':m==='clau'?'Claudec':'Codec2 '+m.slice(3)};
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+for(const k in set){const b=document.createElement('button');b.textContent=NAMES[k]||k;b.dataset.k=k;b.onclick=()=>{stopMic();pick(k,load(k));if(!on)start()};$('src').append(b)}
+const load=k=>{const t=set[k];if(!t.ok){for(const m of Object.keys(t))t[m]=wav(t[m]);t.ok=1}return t};
+{const l=document.createElement('label');l.className='f';l.innerHTML='Mon fichier audio<input type="file" id="file" accept="audio/*,video/*">';$('src').append(l);
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('err').textContent='';try{const a=await new OfflineAudioContext(1,1,16000).decodeAudioData(await f.arrayBuffer()),x=new Float32Array(a.length);for(let c=0;c<a.numberOfChannels;c++){const d=a.getChannelData(c);for(let i=0;i<x.length;i++)x[i]+=d[i]/a.numberOfChannels}stopMic();pick('file',{orig:x});if(!on)start()}catch(_){$('err').textContent="Ce fichier n'a pas pu être lu. Essayez un WAV ou un MP3."}}}
+// --- cascade
+const cv=$('cv'),g=cv.getContext('2d'),W=900,Hh=128,BT=32;cv.width=W;cv.height=2*Hh+BT;g.fillStyle='#000';g.fillRect(0,0,W,cv.height);
+const pal=[...Array(256)].map((_,i)=>{const t=i/255,s=[[0,0,0,10],[.25,10,30,120],[.5,0,150,190],[.75,255,214,40],[1,255,255,255]];let k=0;while(t>s[k+1][0])k++;const u=(t-s[k][0])/(s[k+1][0]-s[k][0]);return[1,2,3].map(j=>s[k][j]+u*(s[k+1][j]-s[k][j]))});
+const N=512,win=Float32Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/N)),cs=Float32Array.from({length:N},(_,i)=>Math.cos(2*Math.PI*i/N)),sn=Float32Array.from({length:N},(_,i)=>-Math.sin(2*Math.PI*i/N));
+const spec=h=>{const r=new Float32Array(N),m=new Float32Array(N);for(let i=0;i<N;i++){let j=0;for(let b=1,v=i;b<N;b<<=1,v>>=1)j=j<<1|v&1;r[j]=h[i]*win[i]}
+ for(let L=2;L<=N;L<<=1)for(let i=0,s=N/L;i<N;i+=L)for(let k=0;k<L/2;k++){const a=i+k,b=a+L/2,c=cs[k*s],d=sn[k*s],x=r[b]*c-m[b]*d,y=r[b]*d+m[b]*c;r[b]=r[a]-x;m[b]=m[a]-y;r[a]+=x;m[a]+=y}return[r,m]};
+const hist=[new Float32Array(N),new Float32Array(N)],img=g.createImageData(4,Hh);
+const paint=(w,x,y0)=>{for(let c=0;c<4;c++){hist[w].copyWithin(0,160);hist[w].set(x.subarray(c*160,c*160+160),N-160);const[r,m]=spec(hist[w]);for(let i=0;i<Hh;i++){const k=2*(Hh-1-i),p=r[k]**2+m[k]**2+r[k+1]**2+m[k+1]**2,v=Math.max(0,Math.min(255,(10*Math.log10(p+1e-9)+42)*3.4|0)),q=4*(i*4+c);[img.data[q],img.data[q+1],img.data[q+2]]=pal[v];img.data[q+3]=255}}g.putImageData(img,W-4,y0)};
+const draw=(a,b,pk,bad)=>{g.drawImage(cv,-4,0);paint(0,a,0);paint(1,b,Hh+BT);g.fillStyle='#000';g.fillRect(W-4,Hh,4,BT);if(pk)for(let i=0;i<8*pk.length;i++){g.fillStyle=bad===true||bad[i]?'#ff3150':pk[i>>3]>>(7-(i&7))&1?'#ffd21f':'#5c4d10';g.fillRect(W-4+(i>>5),Hh+(i&31),1,1)}};
+// --- flux : un paquet de 40 ms à la fois
+const step=x=>{let y,pk=null,bad=[];if(mode==='orig'||mode[0]==='c')null;const t=performance.now();pk=enc.encode(x,nb());let rx=pk.slice(),lost=Math.random()<$('plr').value/100;const e=$('ber').value/100;for(let i=0;i<8*rx.length;i++)if(Math.random()<e){rx[i>>3]^=128>>(i&7);bad[i]=1}y=dec.decode(lost?null:rx);cost.push(performance.now()-t);if(cost.length>50)cost.shift();return[y,rx,lost||bad]};
+const meter=()=>{if(cost.length<10)return;const m=[...cost].sort((a,b)=>a-b)[cost.length>>1]||.05;$('fC').textContent=m.toLocaleString('fr',{maximumFractionDigits:1})+' ms';$('fL').textContent=(m/40*100).toLocaleString('fr',{maximumFractionDigits:1})+' %'};
+const out=y=>{const b=ctx.createBuffer(1,F,16000);b.copyToChannel(y,0);const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);if(next<ctx.currentTime+.02)next=ctx.currentTime+.12;s.start(next);next+=.04};
+let k=0;const one=x=>{const[y,pk,bad]=step(x);let o=y;if(mode==='orig')o=x;else if(mode!=='clau'&&cur?.[mode]){o=new Float32Array(F);o.set(cur[mode].subarray(pos,pos+F))}out(o);draw(x,o,mode==='clau'?pk:null,bad);if(++k%12===0)meter()};
+const tick=()=>{while(on&&!mic&&next<ctx.currentTime+.24){const x=new Float32Array(F);x.set(cur.orig.subarray(pos,pos+F));one(x);pos+=F;if(pos>=cur.orig.length+4800)pos=0}};
+const start=async()=>{ctx||=new AudioContext({sampleRate:16000});await ctx.resume();on=true;next=0;$('go').textContent='Pause';clearInterval(timer);timer=setInterval(tick,30)};
+const stop=()=>{on=false;clearInterval(timer);stopMic();$('go').textContent='Écouter'};
+$('go').onclick=()=>on?stop():start().catch(()=>$('err').textContent='Le son est bloqué par le navigateur.');
+function stopMic(){if(!mic)return;mic.getTracks().forEach(t=>t.stop());mic=null;$('mic')?.setAttribute('aria-pressed','false')}
+// --- micro : seulement quand la page est ouverte hors d'un cadre, en https ou en local
+if(navigator.mediaDevices?.getUserMedia&&self===top){const b=document.createElement('button');b.id='mic';b.textContent='Micro en direct (avec un casque)';$('src').append(b);b.onclick=async()=>{if(mic)return stop();try{await start();mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});enc.reset();dec.reset();b.setAttribute('aria-pressed','true');
+ // ScriptProcessor plutôt qu'AudioWorklet : fonctionne aussi quand la page est ouverte depuis un fichier local
+ const n=ctx.createScriptProcessor(1024,1,1),z=ctx.createGain();z.gain.value=0;let b6=new Float32Array(F),c=0;n.onaudioprocess=e=>{if(!mic)return n.disconnect();for(const v of e.inputBuffer.getChannelData(0)){b6[c++]=v;if(c===F){one(b6);b6=new Float32Array(F);c=0}}};const ms=ctx.createMediaStreamSource(mic);ms.connect(n);n.connect(z).connect(ctx.destination);if(mode!=='orig')setMode('clau')}catch(e){stopMic();$('err').textContent="Micro inaccessible : "+e.message}}}
+(async()=>{try{const m=await Claudec.compile(b64(WASM));enc=new Claudec.Encoder(m);dec=new Claudec.Decoder(m);const ks=Object.keys(set);if(ks.length)pick(ks[0],load(ks[0]));
+ // aperçu immédiat : la première phrase est passée dans le codec sans le son
+ if(cur)for(let p=0;p+F<=Math.min(cur.orig.length,F*225);p+=F){const x=cur.orig.slice(p,p+F),[y,pk,bad]=step(x);draw(x,y,pk,bad)}enc.reset();dec.reset();meter();$('go').textContent='Écouter';$('go').disabled=!cur}catch(e){$('err').textContent='Le codec ne démarre pas dans ce navigateur : '+e.message}})();
+}</script></body></html>
