@@ -88,7 +88,7 @@ Mots faux en pour cent, **anglais / français**, le meilleur en gras, « – » 
 | Évanouissements | 0 dB | **13,8** / **28,7** | 28,0 / 47,5 | 29,6 / 47,8 | 41,4 / 60,2 | 65,9 / 77,4 |
 | Évanouissements | -3 dB | **30,7** / **48,5** | 61,1 / 72,9 | 59,5 / 73,2 | 75,0 / 80,1 | – |
 
-- **RADE v2 gagne partout, et de loin.** L'écart avec chaque codec à bits est significatif dans toutes les conditions mesurées et dans les deux langues.
+- **RADE v2 gagne partout, et de loin.** L'écart avec chaque codec à bits est significatif dans toutes les conditions mesurées et dans les deux langues. Les échos y sont de 2 ms ; au-delà de 3 ms, il [s'effondre](#améliorer-rade-v2--les-échos-longs).
 - **RADE à 3 dB fait nettement mieux que Claudec 600 à 12 dB**, sur le canal à évanouissements : 7,2 / 16,9 contre 11,2 / 27,2. Sur canal stable, RADE à -3 dB ne se distingue pas de Claudec 600 sans aucun bruit.
 - **RADE lâche entre -5 et -7 dB**, les codecs à bits entre -3 et -5 dB, Codec2 700C dès -3 dB.
 - **Sans bruit, RADE v2 perd très peu** : 2,5 / 6,5, dont 1,8 / 5,3 pour son seul vocodeur. L'original donne 1,8 / 4,9.
@@ -109,6 +109,34 @@ La BLU, avec le compresseur que RADE utilise dans ses propres comparaisons :
 | Largeur des porteuses | 875 Hz | 1 050 Hz |
 | Retard total, estimé | 0,1 s | 0,6 s |
 | Paramètres | 3,2 M, vocodeur compris | 0,6 M (500A), 7,7 M (mode lent) |
+
+### Améliorer RADE v2 : les échos longs
+
+**RADE v2 s'effondre quand l'écho radio est long.** À 6 dB, un écho de 3 ms double les mots faux par rapport à 2 ms. Avec 4 ms, environ la moitié des mots sont perdus, même avec un bon signal. Un récepteur réentraîné corrige l'essentiel **sans rien changer à l'émission**.
+
+Mots faux en pour cent, anglais / français :
+
+| Canal | Signal sur bruit | RADE v2 | Décodeur et synchronisation améliorés |
+|---|---:|---:|---:|
+| Perturbé : échos de 4 ms, 1,4 Hz | 12 dB | 45,0 / 60,3 | **7,9** / **21,1** |
+| Perturbé : échos de 4 ms, 1,4 Hz | 6 dB | 52,1 / 66,5 | **11,9** / **29,6** |
+| Échos de 3 ms | 6 dB | 11,3 / 24,5 | **6,5** / **15,7** |
+| Évanouissements habituels, 2 ms | 12 dB | 3,3 / **8,1** | 3,2 / 8,9 |
+| Évanouissements habituels, 2 ms | 3 dB | 7,2 / 16,9 | 7,2 / **15,6** |
+| Évanouissements habituels, 2 ms | 0 dB | 13,8 / 28,7 | 13,4 / 27,5 |
+| Évanouissements habituels, 2 ms | -3 dB | 30,7 / 48,5 | **26,7** / **46,0** |
+| Stable | -1 dB | 5,7 / 17,5 | 5,5 / 16,8 |
+| Stable | -5 dB | 20,7 / 42,5 | **18,9** / 41,2 |
+
+En gras : le meilleur, quand l'écart est significatif.
+
+- **Ailleurs, presque rien ne change.** Le gain est faible, et n'apparaît guère que quand le signal est très mauvais. Le seul recul significatif est de 0,9 point, en français, à 12 dB avec les évanouissements habituels.
+- **La cause.** RADE v2 a été entraîné avec un écho de 2 ms seulement. Le test « canal perturbé » de ses auteurs annonce un écho de 4 ms, mais leur simulateur le laisse à 2 ms (`multipath_delay = 0.002` dans `radae.py`, jamais modifié) : seule la vitesse des évanouissements change. Avec leurs propres scripts, l'erreur de décodage est de 0,22 à 2 ms et de 1,11 à 4 ms.
+- **Le nouveau décodeur** part de l'original, réentraîné environ 1 h 15 sur PC avec des échos jusqu'à 5 ms. Il compte 1,6 M de paramètres au lieu de 1,5, pour le même temps de calcul, et attend 160 ms de plus.
+- **La synchronisation plus patiente** ne lâche plus au moindre doute : sur les canaux à échos, 1 à 5 synchronisations par demi-heure au lieu de 11 à 71. Seule, elle aide surtout l'anglais à -3 dB avec évanouissements, de 30,7 à 27,1. Elle ne corrige pas le défaut des échos longs.
+- **Limites.** Canal simulé, rien n'a été essayé sur l'air. Aucun écho de plus de 4 ms n'a été mesuré avec le vrai récepteur. Les codecs à bits n'ont pas été mesurés sur ces échos longs. C'est un prototype en Python, qui n'est pas intégré à FreeDV.
+
+Le décodeur, son entraînement et le mode d'emploi sont dans [`rade/`](rade/README.md).
 
 ### Ce que ce test a révélé sur Claudec
 

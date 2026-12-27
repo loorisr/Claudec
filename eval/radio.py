@@ -81,7 +81,7 @@ def calme(R):                                            # la synchronisation d'
 def decode(pt, Z, N, vide):                              # trames remises à leur place, zéros là où rien n'est arrivé ; 0,5 s sans rien = silence
     import torch; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../rade'); from recepteur import charge; d = charge(pt); z = torch.zeros(1, N + d.D, 56); recu = np.zeros(N, bool)
     for k, v in Z.items(): z[0, k] = v; recu[k] = True
-    with torch.inference_mode(): g = d(z)[0][0].numpy()[..., :20].copy()
+    with torch.inference_mode(): g = d(z)[0].numpy()[..., :20].copy()
     g[..., 18] = np.maximum(g[..., 18], -1.4); trou = np.convolve(~recu, np.ones(13), 'same') >= 13
     return [np.tile(vide, (4, 1)) if trou[k] else np.c_[g[k], np.zeros((4, 16), 'f')] for k in range(N)]
 

@@ -31,7 +31,7 @@ Part de mots mal reconnus par une reconnaissance vocale, une par langue, sur Lib
 
 - **Le mode lent devance Codec2 700C à débit égal**, dans les deux langues. Il devance Codec2 500A à débit égal en français ; en anglais l'écart n'est pas démontré.
 - **À 300 bit/s, ClariCodec reste loin devant**, avec un réseau 40 fois plus gros.
-- **Pour la phonie en HF, [RADE v2](https://github.com/drowe67/radae) fait nettement mieux** que tous ces codecs sur un canal radio simulé ([mesures](COMPARAISON.md#sur-lair-face-à-rade)).
+- **Pour la phonie en HF, [RADE v2](https://github.com/drowe67/radae) fait nettement mieux** que tous ces codecs sur un canal radio simulé ([mesures](COMPARAISON.md#sur-lair-face-à-rade)). Il s'effondre pourtant quand l'écho dépasse environ 3 ms ; [`rade/`](rade/README.md) contient un décodeur réentraîné qui y résiste, sans changer l'émission.
 - **En parole continue, le mode lent garde ce niveau** : 25,0 % en français à 600 bit/s sur près d'une demi-heure enchaînée. Les versions précédentes se dégradaient au bout de quelques dizaines de secondes ([détails](COMPARAISON.md#ce-que-ce-test-a-révélé-sur-claudec)).
 - **Le mode lent joue un peu à domicile** : il a appris en partie sur le même genre d'enregistrements, avec d'autres locuteurs.
 

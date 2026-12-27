@@ -230,6 +230,7 @@ Les phrases de test exactes sont dans [`eval/phrases_en.txt`](eval/phrases_en.tx
 - **Une machine qui se bloque fausse un entraînement réglé sur l'horloge.** `train_low.py` compte les minutes de calcul, pas les minutes écoulées.
 - **Mesurer pendant l'entraînement le ralentit**, et peut saturer la mémoire : le juge anglais en occupe 5 Go.
 - **Mesurer phrase par phrase cache les dérives.** Le mode lent a appris sur des extraits courts et repartait de zéro à chaque phrase de test : tout semblait bon. En parole continue, il perdait 11 points en français au bout d'une minute. Toujours mesurer aussi un flux continu de plusieurs minutes, comme le fait [`eval/radio.py`](eval/radio.py).
+- **Un test ne vérifie que ce qu'il fait vraiment.** Le test « canal perturbé » de RADE v2 annonce un écho de 4 ms, mais son simulateur reste à 2 ms. Le défaut n'est apparu qu'avec un second simulateur, celui de Codec2. En cas de désaccord entre deux bancs, chercher la cause avant de conclure.
 - **Une phrase n'est pas une preuve.** Écouter reste indispensable, mais on choisit toujours sans le vouloir les exemples qui arrangent.
 
 ## 7. Tous les scripts
@@ -249,6 +250,10 @@ Les phrases de test exactes sont dans [`eval/phrases_en.txt`](eval/phrases_en.tx
 | `check_c.py` | le C et PyTorch donnent-ils les mêmes bits ? |
 | `synth_eval.py` | passe un dossier dans le modèle PyTorch du mode normal |
 | `bench.py`, `metrics.py`, `wer.py` | premier banc : 50 phrases, PESQ, ESTOI, DNSMOS, Whisper |
+
+### Récepteur de RADE amélioré, `rade/`
+
+Décodeur, canal simulé et entraînement : voir [`rade/README.md`](rade/README.md).
 
 ### Mesures, `eval/`
 

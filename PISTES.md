@@ -47,7 +47,7 @@ Entre 500 et 600 bit/s, 600 l'emporte dès que le signal n'est pas très faible 
 ### Par quoi continuer
 
 1. **Écouter** le mode lent sur de vraies voix de radio, avec micro et bruit de station.
-2. **Améliorer le récepteur de RADE** sans toucher à l'émetteur, pour rester compatible avec les stations actuelles : un décodeur qui attend un peu plus et apprend avec un juge de compréhension.
+2. **Porter plus loin le récepteur de RADE amélioré.** Un décodeur réentraîné corrige déjà [son défaut sur les échos longs](COMPARAISON.md#améliorer-rade-v2--les-échos-longs), sans toucher à l'émetteur. Restent l'essai sur l'air, une version C pour FreeDV et des échos de plus de 5 ms. Sur les canaux habituels, le gain est faible : là, il faudrait sans doute changer aussi le signal émis, par exemple étaler chaque son plus longtemps contre les évanouissements.
 3. Ensuite seulement, décider si la variante plus petite décrite ci-dessous vaut l'effort.
 
 ## La variante plus petite : pourquoi cette piste

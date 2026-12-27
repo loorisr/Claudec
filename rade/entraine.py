@@ -23,7 +23,7 @@ if __name__ == '__main__':
     threading.Thread(target=prod, daemon=True).start(); t0 = time.time(); it = n = 0; S = np.zeros(3)
     while (e := (time.time() - t0) / 60) < a.minutes:
         for g, l in zip(opt.param_groups, lr0): g['lr'] = l * min(1, it / 200) * (.5 * (1 + np.cos(np.pi * e / a.minutes)) * .95 + .05)
-        x, r = (v.clone() for v in Q.get()); y = m(r)[0]; x = x[:, :4 * a.T].reshape(a.B, a.T, 4, 21); L = perte(y, x); aux = (y[..., 20] - x[..., 20]).square() / 72
+        x, r = (v.clone() for v in Q.get()); y = m(r); x = x[:, :4 * a.T].reshape(a.B, a.T, 4, 21); L = perte(y, x); aux = (y[..., 20] - x[..., 20]).square() / 72
         opt.zero_grad(); (L + aux)[:, 5:].mean().backward(); torch.nn.utils.clip_grad_norm_(m.parameters(), 1.); opt.step(); it += 1
         with torch.no_grad():
             for u, v in zip(ema.parameters(), m.parameters()): u.lerp_(v, 1 - min(.999, it / (it + 20)))
@@ -31,4 +31,4 @@ if __name__ == '__main__':
             if it % 10 == 0: S[1:] += L[:, 5:].mean().item(), perte(vieux(r)[:, :4 * a.T].reshape(a.B, a.T, 4, 21), x)[:, 5:].mean().item()
         if it % 100 == 0: print(f'{it} {e:.1f} min  erreur {S[0] / n:.4f} ; mêmes lots : nouveau {S[1] / n * 10:.4f}, origine {S[2] / n * 10:.4f}', flush=True); S[:] = n = 0
         if it % 500 == 0: torch.save(dict(ema=ema.state_dict(), it=it, D=m.D), a.o)
-    torch.save(dict(ema=ema.state_dict(), it=it, D=m.D), a.o); print('fini', it)
+    torch.save(dict(ema={k: v.half() for k, v in ema.state_dict().items()}, it=it, D=m.D), a.o); print('fini', it)                        # demi-précision : 3,3 Mo

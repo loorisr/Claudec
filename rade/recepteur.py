@@ -12,18 +12,14 @@ def origine():                                           # codeur et décodeur d
     return e.eval(), r.eval()
 
 class Decodeur(nn.Module):
-    """Décodeur d'origine réentraîné, qui voit D trames de 40 ms de plus, suivi d'un étage correcteur.
-    (B, T + D, 56) symboles reçus -> (B, T, 4, 21) réglages du vocodeur, avec et sans l'étage correcteur."""
-    def __init__(s, D=4, w=256, p=192):
-        super().__init__(); s.D = D; s.b = origine()[1]; s.f1 = nn.Linear(56 * (D + 1), 256); s.f2 = nn.Linear(256, 256); s.f3 = nn.Linear(256, 128)
-        s.pc = nn.Linear(928 + 256, 2 * p); s.g1 = nn.GRU(2 * p, w, batch_first=True); s.g2 = nn.GRU(w, w, batch_first=True); s.o = nn.Linear(2 * w, 84)
-        for l in (s.f3, s.o): nn.init.zeros_(l.weight); nn.init.zeros_(l.bias)          # au départ : exactement le décodeur d'origine
+    """Décodeur d'origine réentraîné, qui voit D trames de 40 ms de plus.  (B, T + D, 56) symboles reçus -> (B, T, 4, 21) réglages du vocodeur."""
+    def __init__(s, D=4):
+        super().__init__(); s.D = D; s.b = origine()[1]; s.f1 = nn.Linear(56 * (D + 1), 256); s.f2 = nn.Linear(256, 256); s.f3 = nn.Linear(256, 128); nn.init.zeros_(s.f3.weight); nn.init.zeros_(s.f3.bias)      # au départ : exactement le décodeur d'origine
     def forward(s, z):
-        T = z.shape[1] - s.D; v = torch.tanh(s.f1(torch.cat([z[:, i:i + T] for i in range(s.D + 1)], -1))); v = torch.tanh(s.f2(v)); n = RB.n; b = s.b
-        x = n(torch.tanh(b.dense_1(z[:, :T]) + s.f3(v)))                                 # la suite : CoreDecoder.forward, avec les trames d'avance en plus
+        T = z.shape[1] - s.D; v = torch.tanh(s.f2(torch.tanh(s.f1(torch.cat([z[:, i:i + T] for i in range(s.D + 1)], -1))))); b = s.b; n = RB.n if s.training else lambda x: x             # RB.n : petit bruit de RADE, imite des poids sur 8 bits ; utile à l'entraînement seulement
+        x = n(torch.tanh(b.dense_1(z[:, :T]) + s.f3(v)))                                 # la suite : CoreDecoder.forward de RADE
         for i in range(1, 6): x = torch.cat([x, n(getattr(b, f'glu{i}')(n(getattr(b, f'gru{i}')(x)[0])))], -1); x = torch.cat([x, n(getattr(b, f'conv{i}')(x))], -1)
-        f = b.output(x); a = s.g1(torch.tanh(s.pc(torch.cat([x, v], -1))))[0]; c = s.g2(a)[0]
-        return (f + s.o(torch.cat([a, c], -1))).reshape(z.shape[0], T, 4, 21), f.reshape(z.shape[0], T, 4, 21)
+        return b.output(x).reshape(z.shape[0], T, 4, 21)
 def charge(pt):
     q = torch.load(pt, map_location='cpu', weights_only=True); d = Decodeur(q['D']); d.load_state_dict({k: v.float() for k, v in q['ema'].items()}); return d.eval()
 
