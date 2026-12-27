@@ -13,6 +13,7 @@
 | `recepteur.py` | le décodeur, et un canal HF simulé assez rapide pour entraîner sur PC |
 | `reglages.py` | prépare le corpus : réglages du vocodeur de RADE |
 | `entraine.py` | l'entraînement, codeur d'origine figé |
+| `message-auteurs.md` | message en anglais pour signaler le défaut aux auteurs de RADE ; pas encore envoyé |
 | `LICENCE-RADE` | licence de RADE (BSD, 2 clauses), dont ces poids sont dérivés |
 
 ## L'essayer
