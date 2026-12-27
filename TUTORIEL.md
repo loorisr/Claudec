@@ -59,7 +59,7 @@ Deux modes partagent ces étapes :
 | Débit | 400 à 3200 bit/s | 300 à 700 bit/s |
 | Retard total | 80 ms | 150 ms |
 | Paramètres | 4,2 M | 7,7 M |
-| État | disponible | en cours d'entraînement |
+| État | disponible | modèle provisoire, entraînement en cours |
 
 Le mode lent reprend le réseau du mode normal et ajoute un étage qui travaille toutes les 80 ms. Il voit la voix 50 ms en avance au lieu de 20. Coder deux syllabes voisines ensemble coûte moins de bits que les coder séparément.
 

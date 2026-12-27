@@ -70,6 +70,19 @@ build/claudec sim -b 1600 -s 2 -p 0.05 < voix.s16 > recu.s16
 
 `-r 8000` ou `-r 48000` convertit pour les cartes son et interfaces de poste.
 
+### Mode lent, provisoire
+
+De 300 à 700 bit/s, par paquets de 80 ms, avec `-l` des deux côtés :
+
+```sh
+build/claudec enc -l -b 600 < voix.s16 > voix.cldl
+build/claudec dec -l -b 600 < voix.cldl > sortie.s16
+```
+
+À débit égal, il se fait mieux comprendre que le mode normal, au prix de 150 ms de retard au lieu de 80 ([mesures](COMPARAISON.md#mode-lent-de-claudec--résultats-provisoires)). En C : `claudec_encoder_create_mode(CLAUDEC_LOW)` et `claudec_decoder_create_mode(CLAUDEC_LOW)`.
+
+**Le modèle fourni, `c878ed87`, est une étape intermédiaire de l'entraînement.** Il sera remplacé, et le suivant ne pourra pas décoder ses paquets : ne pas archiver d'enregistrements dans ce format. La page `web/claudec.html` ne contient pas encore ce mode.
+
 ## Intégrer
 
 ```c

@@ -31,7 +31,7 @@ Les écarts entre deux codecs, calculés phrase par phrase, sont plus précis qu
 
 ## Mode lent de Claudec : résultats provisoires
 
-Le mode lent (paquets de 80 ms, 7,7 M de paramètres, 150 ms de retard) est en cours d'entraînement. Ces chiffres viennent d'une étape intermédiaire, au tiers de la première phase, et **son modèle n'est pas encore dans le dépôt**.
+Le mode lent (paquets de 80 ms, 7,7 M de paramètres, 150 ms de retard) est en cours d'entraînement. Ces chiffres viennent d'une étape intermédiaire, au tiers de la première phase, et son modèle, `c878ed87`, est **provisoire** : il est dans le dépôt (`model/claudec_low.bin`) et sera remplacé.
 
 **Ne pas comparer ce tableau au précédent.** Il porte sur les phrases de réglage, qui servent à guider l'entraînement, et non sur les phrases de test. Liaison sans erreur, 80 phrases par langue.
 
@@ -60,9 +60,21 @@ Le mode lent (paquets de 80 ms, 7,7 M de paramètres, 150 ms de retard) est en c
 
 Un chiffre négatif veut dire moins de mots faux pour le mode lent ; en gras, les écarts significatifs.
 
+Ces mesures viennent du modèle PyTorch. Converti pour le code C, à 600 bit/s, il donne 13,6 % en anglais et 38,5 % en français : pas de différence significative.
+
+Avec 3 % de bits faux au hasard, sans code correcteur, programme C, mêmes phrases :
+
+| Codec | Débit | Anglais | Français |
+|---|---:|---:|---:|
+| **Claudec, mode lent, étape 1 500** | 600 | **21,4 %** | **46,2 %** |
+| Claudec, mode normal | 600 | 24,0 % | 53,8 % |
+| Codec2 500A | 500 | 29,7 % | 60,4 % |
+
+Le mode lent devance 500A de 8,4 points en anglais [3,9 ; 13,2] et de 14,1 en français [10,0 ; 18,2]. Il devance le mode normal de 7,5 points en français [3,5 ; 11,8] ; en anglais l'écart n'est pas significatif.
+
 - **Le mode lent fait nettement mieux que le mode normal**, dans les deux langues. À 400 bit/s, il se fait comprendre à peu près comme le mode normal à 600.
-- **Il n'a pas dépassé Codec2 500A** : à 600 bit/s l'écart n'est pas démontré, et à 400 il est derrière.
-- **Pas encore mesuré** : les bits faux, la qualité (STOI, PESQ) et les phrases de test.
+- **Sur une liaison propre, il n'a pas dépassé Codec2 500A** : à 600 bit/s l'écart n'est pas démontré, et à 400 il est derrière.
+- **Pas encore mesuré** : la qualité (STOI, PESQ) et les phrases de test.
 - En anglais, 500A est peut-être avantagé ici : il a été entraîné sur Mini LibriSpeech `dev-clean-2`, extrait du corpus d'où viennent ces phrases de réglage. Les phrases de test n'ont pas ce problème.
 
 ## Qualité, retard et coût
