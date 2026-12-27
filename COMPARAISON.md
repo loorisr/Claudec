@@ -31,50 +31,73 @@ Les écarts entre deux codecs, calculés phrase par phrase, sont plus précis qu
 
 ## Mode lent de Claudec : résultats provisoires
 
-Le mode lent (paquets de 80 ms, 7,7 M de paramètres, 150 ms de retard) est en cours d'entraînement. Ces chiffres viennent d'une étape intermédiaire, au tiers de la première phase, et son modèle, `c878ed87`, est **provisoire** : il est dans le dépôt (`model/claudec_low.bin`) et sera remplacé.
+Le mode lent (paquets de 80 ms, 7,7 M de paramètres, 150 ms de retard) est en cours d'entraînement. Trois étapes ont été mesurées :
 
-**Ne pas comparer ce tableau au précédent.** Il porte sur les phrases de réglage, qui servent à guider l'entraînement, et non sur les phrases de test. Liaison sans erreur, 80 phrases par langue.
+| Étape | Où en est l'entraînement | Modèle |
+|---|---|---|
+| **A** | un tiers de la phase rapide (étape 1 500) | `c878ed87`, dans le dépôt (`model/claudec_low.bin`), **provisoire** |
+| **B** | fin de la phase rapide (étape 5 000) | pas dans le dépôt |
+| **C** | un quart de l'affinage avec le juge (étape 1 000) | pas dans le dépôt, entraînement en cours |
 
-| Codec | Débit | Anglais | Français |
-|---|---:|---:|---:|
-| Original | | 2,0 % | 6,3 % |
-| **Claudec, mode lent, étape 1 500** | **600** | **14,2 %** | **37,0 %** |
-| Claudec, mode normal | 600 | 18,2 % | 47,4 % |
-| Claudec, premier essai du mode lent, abandonné | 600 | 23,7 % | 51,8 % |
-| Codec2 700C | 700 | 12,3 % | 42,6 % |
-| Codec2 500A | 500 | 13,7 % | 40,4 % |
-| **Claudec, mode lent, étape 1 500** | **400** | **19,4 %** | **47,5 %** |
-| Claudec, mode normal | 400 | 29,5 % | 58,3 % |
-| **Claudec, mode lent, étape 1 500** | **300** | **26,6 %** | **59,2 %** |
+Les deux phases sont expliquées dans le [tutoriel](TUTORIEL.md#mode-lent--deux-phases).
 
-Écarts phrase par phrase, en points, avec leur intervalle à 95 % :
+**Ne pas comparer ces tableaux au précédent.** Ils portent sur les phrases de réglage, qui servent à guider l'entraînement, et non sur les phrases de test. 80 phrases par langue.
 
-| Mode lent contre | Anglais | Français |
+### Liaison sans erreur
+
+Mots faux, anglais / français :
+
+| Débit | Mode lent A | Mode lent B | Mode lent C | Mode normal | Codec2 |
+|---:|---:|---:|---:|---:|---:|
+| 700 | | 9,9 % / 33,2 % | | | 700C : 12,3 % / 42,6 % |
+| 600 | 14,2 % / 37,0 % | 11,2 % / 33,1 % | **11,2 % / 31,6 %** | 18,2 % / 47,4 % | |
+| 500 | | 13,6 % / 40,9 % | | | 500A : 13,7 % / 40,4 % |
+| 400 | 19,4 % / 47,5 % | 17,6 % / 43,7 % | **18,4 % / 39,9 %** | 29,5 % / 58,3 % | |
+| 300 | 26,6 % / 59,2 % | 29,1 % / 58,3 % | | | |
+
+Original : 2,0 % / 6,3 %. Case vide : non mesuré, ou débit inexistant. Un premier essai du mode lent, abandonné, donnait 23,7 % / 51,8 % à 600 bit/s.
+
+Écarts phrase par phrase, en points, avec leur intervalle à 95 %. Un chiffre négatif veut dire moins de mots faux pour le premier ; en gras, les écarts significatifs.
+
+| Comparaison | Anglais | Français |
 |---|---:|---:|
-| 600 contre mode normal 600 | **-4,1** [-7,2 ; -0,8] | **-10,4** [-13,4 ; -7,4] |
-| 400 contre mode normal 400 | **-10,1** [-14,0 ; -6,2] | **-10,8** [-14,8 ; -6,7] |
-| 400 contre mode normal 600 | +1,1 [-1,9 ; +4,2] | +0,1 [-3,3 ; +3,6] |
-| 600 contre Codec2 700C | +1,9 [-1,1 ; +5,1] | **-5,7** [-10,6 ; -0,5] |
-| 600 contre Codec2 500A | +0,5 [-2,3 ; +3,3] | -3,4 [-7,3 ; +0,6] |
-| 400 contre Codec2 500A | **+5,7** [+2,7 ; +8,5] | **+7,1** [+2,9 ; +11,4] |
+| **Contre le mode normal** | | |
+| C à 600, normal à 600 | **-7,1** [-10,1 ; -4,3] | **-15,8** [-19,0 ; -12,6] |
+| C à 400, normal à 400 | **-11,1** [-15,4 ; -6,9] | **-18,4** [-21,9 ; -14,8] |
+| C à 400, normal à 600 | +0,2 [-3,3 ; +3,8] | **-7,5** [-10,8 ; -4,4] |
+| **Contre Codec2 700C** | | |
+| B à 700 | **-2,4** [-4,8 ; -0,1] | **-9,4** [-14,3 ; -4,5] |
+| C à 600 | -1,1 [-3,6 ; +1,2] | **-11,1** [-15,6 ; -6,3] |
+| **Contre Codec2 500A** | | |
+| C à 600 | **-2,5** [-5,1 ; -0,1] | **-8,8** [-12,4 ; -5,1] |
+| B à 500 | -0,1 [-2,9 ; +2,8] | +0,5 [-3,6 ; +4,6] |
+| C à 400 | **+4,7** [+1,4 ; +8,0] | -0,5 [-4,4 ; +3,6] |
+| **Effet de l'affinage** | | |
+| C à 600, B à 600 | -0,1 [-1,9 ; +1,7] | -1,5 [-4,2 ; +1,1] |
+| C à 400, B à 400 | +0,8 [-2,2 ; +3,8] | **-3,7** [-7,0 ; -0,4] |
 
-Un chiffre négatif veut dire moins de mots faux pour le mode lent ; en gras, les écarts significatifs.
+Ces mesures viennent du modèle PyTorch. L'étape A, convertie pour le code C, donne 13,6 % / 38,5 % à 600 bit/s : pas de différence significative.
 
-Ces mesures viennent du modèle PyTorch. Converti pour le code C, à 600 bit/s, il donne 13,6 % en anglais et 38,5 % en français : pas de différence significative.
+### Avec 3 % de bits faux
 
-Avec 3 % de bits faux au hasard, sans code correcteur, programme C, mêmes phrases :
+Bits faux au hasard, sans code correcteur, programme C. Seule l'étape A a été mesurée.
 
 | Codec | Débit | Anglais | Français |
 |---|---:|---:|---:|
-| **Claudec, mode lent, étape 1 500** | 600 | **21,4 %** | **46,2 %** |
+| **Claudec, mode lent A** | 600 | **21,4 %** | **46,2 %** |
 | Claudec, mode normal | 600 | 24,0 % | 53,8 % |
 | Codec2 500A | 500 | 29,7 % | 60,4 % |
 
 Le mode lent devance 500A de 8,4 points en anglais [3,9 ; 13,2] et de 14,1 en français [10,0 ; 18,2]. Il devance le mode normal de 7,5 points en français [3,5 ; 11,8] ; en anglais l'écart n'est pas significatif.
 
-- **Le mode lent fait nettement mieux que le mode normal**, dans les deux langues. À 400 bit/s, il se fait comprendre à peu près comme le mode normal à 600.
-- **Sur une liaison propre, il n'a pas dépassé Codec2 500A** : à 600 bit/s l'écart n'est pas démontré, et à 400 il est derrière.
-- **Pas encore mesuré** : la qualité (STOI, PESQ) et les phrases de test.
+### Ce qu'on peut en dire
+
+- **Le mode lent fait nettement mieux que le mode normal**, à tous les débits mesurés et dans les deux langues.
+- **À 700 bit/s il devance Codec2 700C** dans les deux langues, surtout en français. En anglais, l'écart est tout juste significatif.
+- **À 500 bit/s il fait jeu égal avec Codec2 500A.** À 600, il le devance, mais avec 100 bit/s de plus. À 400, il l'égale en français et reste derrière en anglais.
+- **L'affinage aide en français à 400 bit/s.** Ailleurs, son effet n'est pas démontré à ce stade.
+- **300 bit/s ne progresse pas**, et 700 n'apporte rien de démontré par rapport à 600.
+- **Pas encore mesuré** : la qualité (STOI, PESQ), les bits faux pour B et C, et surtout les phrases de test. Les phrases de réglage servent à prendre des décisions, donc leurs résultats sont un peu optimistes pour le mode lent.
 - En anglais, 500A est peut-être avantagé ici : il a été entraîné sur Mini LibriSpeech `dev-clean-2`, extrait du corpus d'où viennent ces phrases de réglage. Les phrases de test n'ont pas ce problème.
 
 ## Qualité, retard et coût
