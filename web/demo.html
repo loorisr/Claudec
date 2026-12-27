@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <title>Claudec à l'écoute</title>
-<meta name="claude:search" content="Démonstration interactive de Claudec, un codec vocal à très bas débit pour la radio amateur. On écoute des phrases passées en direct dans le codec, on règle le débit de 400 à 3200 bit/s, les erreurs binaires et les paquets perdus, et on compare à l'original et à Codec2. Page jaune et noire avec une cascade spectrale comme sur un récepteur SDR.">
+<meta name="claude:search" content="Démonstration interactive de Claudec, un codec vocal à très bas débit pour la radio amateur. On écoute des phrases passées en direct dans le codec, on règle le débit jusqu'à 3200 bit/s, les erreurs binaires et les paquets perdus, et on compare à l'original et à Codec2. Page jaune et noire avec une cascade spectrale comme sur un récepteur SDR.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@112,800&family=Archivo:wght@400;600&display=swap">
 <style>
@@ -33,19 +33,19 @@ input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0;displa
 </style></head><body>
 <header class="band top">
 <h1>Claudec à l'écoute</h1>
-<p><span>Chaque phrase est codée puis décodée en direct dans votre navigateur, par paquets de 40 ms. Réglez le débit et abîmez la liaison pendant l'écoute.</span></p>
+<p><span>Chaque phrase est codée puis décodée en direct dans votre navigateur, paquet par paquet. Réglez le débit et abîmez la liaison pendant l'écoute.</span></p>
 <div class="fall"><i style="top:6px">Original</i><i style="top:calc(50% + 14px)" id="lab">Décodé</i><canvas id="cv" role="img" aria-label="Cascade spectrale : original en haut, bits transmis au milieu, son décodé en bas"></canvas></div>
 <div class="row" id="play"><button class="go" id="go" disabled>Chargement…</button><button data-m="orig">Original</button><button data-m="clau" aria-pressed="true">Claudec</button><button data-m="c2_3200">Codec2 3200</button><button data-m="c2_700C">Codec2 700C</button></div>
 <div class="row" id="src"></div>
 <div id="err" role="alert"></div>
 </header>
 <section class="band"><div class="ctl">
-<label>Débit <output id="oR"></output><input type="range" id="rate" min="2" max="16" value="3"><small>De 400 à 3200 bit/s. Au-delà de 1600, le gain est minime.</small></label>
+<label>Débit <output id="oR"></output><input type="range" id="rate" min="0" max="17" value="3"><small id="oM"></small></label>
 <label>Bits faux <output id="oE"></output><input type="range" id="ber" min="0" max="15" step="0.5" value="0"><small>Erreurs binaires au hasard, sans correction.</small></label>
 <label>Paquets perdus <output id="oP"></output><input type="range" id="plr" min="0" max="50" value="0"><small>Évanouissements, collisions.</small></label>
 </div></section>
 <section class="band"><div class="fig">
-<div><b class="big" id="fB">8 octets</b>par paquet de 40 ms</div>
+<div><b class="big" id="fB">8 octets</b><span id="fD">par paquet de 40 ms</span></div>
 <div><b class="big" id="fK">12 ko</b>par minute de parole</div>
 <div><b class="big" id="fC">…</b>de calcul par paquet sur cet appareil</div>
 <div><b class="big" id="fL">…</b>d'un cœur, codeur et décodeur ensemble</div>
@@ -60,9 +60,11 @@ const wav=s=>{const d=new DataView(b64(s).buffer),fs=d.getUint32(24,true);let o=
  if(fs===16000)return x;const y=new Float32Array(2*n);for(let i=0;i<n;i++){y[2*i]=x[i];let a=0;for(let k=0;k<8;k++){const t=k+.5,w=Math.sin(Math.PI*t)/(Math.PI*t)*(.5+.5*Math.cos(Math.PI*t/8));a+=w*((x[i-k]||0)+(x[i+k+1]||0))}y[2*i+1]=a}return y};
 const set={};SMP.forEach(([n,b])=>{const m=n.match(/^(.*?)(?:__(c2_\w+))?$/);(set[m[1]]||={})[m[2]||'orig']=b});
 const NAMES={fr3:'Phrase 1, voix aiguë',fr4:'Phrase 2, voix grave',tts7:'Anglais, voix grave'};
-let ctx,enc,dec,cur=null,mode='clau',on=false,pos=0,next=0,timer=0,mic=null,cost=[],F=640;
-const nb=()=>+$('rate').value;
-const ui=()=>{const n=nb();$('oR').value=n*200+' bit/s';$('oE').value=(+$('ber').value).toLocaleString('fr')+' %';$('oP').value=$('plr').value+' %';$('fB').textContent=n+' octets';$('fK').textContent=(n*1500/1000).toLocaleString('fr',{maximumFractionDigits:1})+' ko'};
+let ctx,enc,dec,cur=null,mode='clau',on=false,pos=0,next=0,timer=0,mic=null,cost=[],F=640,lent=false;
+// curseur : 300 à 700 bit/s en mode lent (3 à 7 octets toutes les 80 ms), puis 800 à 3200 en mode normal (4 à 16 octets toutes les 40 ms)
+// sans modèle lent dans le module, seuil = 0 et le curseur va de 400 à 3200 bit/s (2 à 16 octets)
+let seuil=5;const codec={},nb=()=>{const r=+$('rate').value;return r<seuil?r+3:r-seuil+(seuil?4:2)};
+const ui=()=>{const n=nb(),l=+$('rate').value<seuil;if(l!==lent||!enc){lent=l;F=l?1280:640;if(codec.enc0){enc=codec['enc'+ +l];dec=codec['dec'+ +l];enc.reset();dec.reset();cost=[]}}$('oR').value=n*(l?100:200)+' bit/s';$('oM').textContent=l?'Mode lent : 150 ms de retard.':'Mode normal : 80 ms de retard. Au-delà de 1600, le gain est minime.';$('fD').textContent=`par paquet de ${l?80:40} ms`;$('oE').value=(+$('ber').value).toLocaleString('fr')+' %';$('oP').value=$('plr').value+' %';$('fB').textContent=n+' octets';$('fK').textContent=(n*(l?750:1500)/1000).toLocaleString('fr',{maximumFractionDigits:1})+' ko'};
 ['rate','ber','plr'].forEach(i=>$(i).addEventListener('input',ui));ui();
 const pick=(k,t)=>{cur=t;pos=0;enc?.reset();dec?.reset();document.querySelectorAll('#src button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k));document.querySelectorAll('[data-m^=c2]').forEach(b=>b.disabled=!t[b.dataset.m]);if(!t[mode]&&mode!=='clau')setMode('clau')};
 const setMode=m=>{mode=m;document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m));$('lab').textContent=m==='orig'?'Original':m==='clau'?'Claudec':'Codec2 '+m.slice(3)};
@@ -78,12 +80,12 @@ const N=512,win=Float32Array.from({length:N},(_,i)=>.5-.5*Math.cos(2*Math.PI*i/N
 const spec=h=>{const r=new Float32Array(N),m=new Float32Array(N);for(let i=0;i<N;i++){let j=0;for(let b=1,v=i;b<N;b<<=1,v>>=1)j=j<<1|v&1;r[j]=h[i]*win[i]}
  for(let L=2;L<=N;L<<=1)for(let i=0,s=N/L;i<N;i+=L)for(let k=0;k<L/2;k++){const a=i+k,b=a+L/2,c=cs[k*s],d=sn[k*s],x=r[b]*c-m[b]*d,y=r[b]*d+m[b]*c;r[b]=r[a]-x;m[b]=m[a]-y;r[a]+=x;m[a]+=y}return[r,m]};
 const hist=[new Float32Array(N),new Float32Array(N)],img=g.createImageData(4,Hh);
-const paint=(w,x,y0)=>{for(let c=0;c<4;c++){hist[w].copyWithin(0,160);hist[w].set(x.subarray(c*160,c*160+160),N-160);const[r,m]=spec(hist[w]);for(let i=0;i<Hh;i++){const k=2*(Hh-1-i),p=r[k]**2+m[k]**2+r[k+1]**2+m[k+1]**2,v=Math.max(0,Math.min(255,(10*Math.log10(p+1e-9)+42)*3.4|0)),q=4*(i*4+c);[img.data[q],img.data[q+1],img.data[q+2]]=pal[v];img.data[q+3]=255}}g.putImageData(img,W-4,y0)};
-const draw=(a,b,pk,bad)=>{g.drawImage(cv,-4,0);paint(0,a,0);paint(1,b,Hh+BT);g.fillStyle='#000';g.fillRect(W-4,Hh,4,BT);if(pk)for(let i=0;i<8*pk.length;i++){g.fillStyle=bad===true||bad[i]?'#ff3150':pk[i>>3]>>(7-(i&7))&1?'#ffd21f':'#5c4d10';g.fillRect(W-4+(i>>5),Hh+(i&31),1,1)}};
-// --- flux : un paquet de 40 ms à la fois
+const paint=(w,x,y0,d)=>{for(let c=0;c<4;c++){hist[w].copyWithin(0,160);hist[w].set(x.subarray(c*160,c*160+160),N-160);const[r,m]=spec(hist[w]);for(let i=0;i<Hh;i++){const k=2*(Hh-1-i),p=r[k]**2+m[k]**2+r[k+1]**2+m[k+1]**2,v=Math.max(0,Math.min(255,(10*Math.log10(p+1e-9)+42)*3.4|0)),q=4*(i*4+c);[img.data[q],img.data[q+1],img.data[q+2]]=pal[v];img.data[q+3]=255}}g.putImageData(img,W-d,y0)};
+const draw=(a,b,pk,bad)=>{const L=a.length/160;g.drawImage(cv,-L,0);for(let i=0;i<a.length;i+=640){paint(0,a.subarray(i,i+640),0,L-i/160);paint(1,b.subarray(i,i+640),Hh+BT,L-i/160)}g.fillStyle='#000';g.fillRect(W-L,Hh,L,BT);if(pk)for(let i=0;i<8*pk.length;i++){g.fillStyle=bad===true||bad[i]?'#ff3150':pk[i>>3]>>(7-(i&7))&1?'#ffd21f':'#5c4d10';g.fillRect(W-L+(i>>5),Hh+(i&31),1,1)}};
+// --- flux : un paquet à la fois
 const step=x=>{let y,pk=null,bad=[];if(mode==='orig'||mode[0]==='c')null;const t=performance.now();pk=enc.encode(x,nb());let rx=pk.slice(),lost=Math.random()<$('plr').value/100;const e=$('ber').value/100;for(let i=0;i<8*rx.length;i++)if(Math.random()<e){rx[i>>3]^=128>>(i&7);bad[i]=1}y=dec.decode(lost?null:rx);cost.push(performance.now()-t);if(cost.length>50)cost.shift();return[y,rx,lost||bad]};
-const meter=()=>{if(cost.length<10)return;const m=[...cost].sort((a,b)=>a-b)[cost.length>>1]||.05;$('fC').textContent=m.toLocaleString('fr',{maximumFractionDigits:1})+' ms';$('fL').textContent=(m/40*100).toLocaleString('fr',{maximumFractionDigits:1})+' %'};
-const out=y=>{const b=ctx.createBuffer(1,F,16000);b.copyToChannel(y,0);const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);if(next<ctx.currentTime+.02)next=ctx.currentTime+.12;s.start(next);next+=.04};
+const meter=()=>{if(cost.length<10)return;const m=[...cost].sort((a,b)=>a-b)[cost.length>>1]||.05;$('fC').textContent=m.toLocaleString('fr',{maximumFractionDigits:1})+' ms';$('fL').textContent=(m/(F/16)*100).toLocaleString('fr',{maximumFractionDigits:1})+' %'};
+const out=y=>{const b=ctx.createBuffer(1,F,16000);b.copyToChannel(y,0);const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);if(next<ctx.currentTime+.02)next=ctx.currentTime+.12;s.start(next);next+=F/16000};
 let k=0;const one=x=>{const[y,pk,bad]=step(x);let o=y;if(mode==='orig')o=x;else if(mode!=='clau'&&cur?.[mode]){o=new Float32Array(F);o.set(cur[mode].subarray(pos,pos+F))}out(o);draw(x,o,mode==='clau'?pk:null,bad);if(++k%12===0)meter()};
 const tick=()=>{while(on&&!mic&&next<ctx.currentTime+.24){const x=new Float32Array(F);x.set(cur.orig.subarray(pos,pos+F));one(x);pos+=F;if(pos>=cur.orig.length+4800)pos=0}};
 const start=async()=>{ctx||=new AudioContext({sampleRate:16000});await ctx.resume();on=true;next=0;$('go').textContent='Pause';clearInterval(timer);timer=setInterval(tick,30)};
@@ -93,8 +95,8 @@ function stopMic(){if(!mic)return;mic.getTracks().forEach(t=>t.stop());mic=null;
 // --- micro : seulement quand la page est ouverte hors d'un cadre, en https ou en local
 if(navigator.mediaDevices?.getUserMedia&&self===top){const b=document.createElement('button');b.id='mic';b.textContent='Micro en direct (avec un casque)';$('src').append(b);b.onclick=async()=>{if(mic)return stop();try{await start();mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}});enc.reset();dec.reset();b.setAttribute('aria-pressed','true');
  // ScriptProcessor plutôt qu'AudioWorklet : fonctionne aussi quand la page est ouverte depuis un fichier local
- const n=ctx.createScriptProcessor(1024,1,1),z=ctx.createGain();z.gain.value=0;let b6=new Float32Array(F),c=0;n.onaudioprocess=e=>{if(!mic)return n.disconnect();for(const v of e.inputBuffer.getChannelData(0)){b6[c++]=v;if(c===F){one(b6);b6=new Float32Array(F);c=0}}};const ms=ctx.createMediaStreamSource(mic);ms.connect(n);n.connect(z).connect(ctx.destination);if(mode!=='orig')setMode('clau')}catch(e){stopMic();$('err').textContent="Micro inaccessible : "+e.message}}}
-(async()=>{try{const m=await Claudec.compile(b64(WASM));enc=new Claudec.Encoder(m);dec=new Claudec.Decoder(m);const ks=Object.keys(set);if(ks.length)pick(ks[0],load(ks[0]));
+ const n=ctx.createScriptProcessor(1024,1,1),z=ctx.createGain();z.gain.value=0;let b6=new Float32Array(F),c=0;n.onaudioprocess=e=>{if(!mic)return n.disconnect();for(const v of e.inputBuffer.getChannelData(0)){if(b6.length!==F){b6=new Float32Array(F);c=0}b6[c++]=v;if(c===F){one(b6);b6=new Float32Array(F);c=0}}};const ms=ctx.createMediaStreamSource(mic);ms.connect(n);n.connect(z).connect(ctx.destination);if(mode!=='orig')setMode('clau')}catch(e){stopMic();$('err').textContent="Micro inaccessible : "+e.message}}}
+(async()=>{try{const m=await Claudec.compile(b64(WASM));for(const i of[0,1])try{codec['enc'+i]=new Claudec.Encoder(m,i?'lent':'');codec['dec'+i]=new Claudec.Decoder(m,i?'lent':'')}catch(e){if(!i)throw e;seuil=0;$('rate').max=14;$('rate').value=1}ui();const ks=Object.keys(set);if(ks.length)pick(ks[0],load(ks[0]));
  // aperçu immédiat : la première phrase est passée dans le codec sans le son
  if(cur)for(let p=0;p+F<=Math.min(cur.orig.length,F*225);p+=F){const x=cur.orig.slice(p,p+F),[y,pk,bad]=step(x);draw(x,y,pk,bad)}enc.reset();dec.reset();meter();$('go').textContent='Écouter';$('go').disabled=!cur}catch(e){$('err').textContent='Le codec ne démarre pas dans ce navigateur : '+e.message}})();
 }</script></body></html>

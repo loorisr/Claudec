@@ -96,6 +96,15 @@ Chaque extrait reçoit un débit au hasard, puis, avec une certaine probabilité
 
 En mode lent, les quatre premiers objectifs n'ont pas la même échelle. On calcule donc séparément la correction que chacun demande **sur le son**, on les ramène toutes à la même taille, puis on les additionne avec des poids choisis (`--wm`). Un poids de 1 veut alors vraiment dire « autant que le spectre ».
 
+### Mode lent : deux phases
+
+Un premier essai, avec tous les objectifs ci-dessus d'emblée, a été arrêté au bout de 45 minutes : à 600 bit/s, il donnait 23,7 % de mots faux en anglais et 51,8 % en français sur le jeu de réglage, contre 18,2 % et 47,4 % pour le mode normal. Deux causes probables : trop peu de parole vue par minute, et un écart de spectre qui comptait autant les passages faibles que les forts.
+
+1. **Phase rapide**, [`train/train_feat.py`](train/train_feat.py). Les réglages du synthétiseur suffisent pour calculer l'énergie que le son aura, sans le fabriquer. On la compare à l'original en décibels, avec un poids proportionnel à l'amplitude. Cette pondération suit mieux les mots perdus : corrélation de 0,47 en anglais et 0,44 en français, contre 0,25 et 0,11 sans elle. On traite environ quatre fois plus de parole par minute.
+2. **Affinage**, [`train/train_low.py`](train/train_low.py), avec le juge et les objectifs du tableau.
+
+Cette méthode n'est pas encore validée : les résultats seront ajoutés ici.
+
 ## 4. Les juges
 
 « Juge » désigne ici un programme de reconnaissance vocale qui dit si la parole décodée reste compréhensible. On s'en sert à deux moments, et **ce ne doit pas être le même**.
@@ -182,8 +191,10 @@ python train/train.py corpus/ a.pt --minutes 50 --lr 1.2e-3
 python train/train.py corpus/ b.pt --resume a.pt --adv --minutes 70 --lr 5e-4 -B 16
 python train/train.py corpus/ c.pt --resume b.pt --adv --minutes 45 --lr 4e-4 -B 16
 
-# 3. mode lent, à partir du mode normal, avec le juge. Relancer la même commande reprend après une coupure
-python train/train_low.py corpus/ lent.pt donnees/juges/whisper_small.safetensors --base c.pt --minutes 300 --taps 4 8
+# 3. mode lent, à partir du mode normal : phase rapide, puis affinage avec le juge (en cours de mise au point)
+#    relancer la même commande reprend après une coupure
+python train/train_feat.py corpus/ rapide.pt --base c.pt --minutes 90
+python train/train_low.py corpus/ lent.pt donnees/juges/whisper_small.safetensors --resume rapide_fin.pt --minutes 120 --taps 4 8
 
 # 4. où en est-on ? jeu de réglage, jamais le jeu de test
 python eval/jeux.py donnees/reglage/ls_dev.parquet en reglage/ --n 80
@@ -193,6 +204,7 @@ python eval/wer_nemo.py reglage/ reglage/wer.json --en donnees/juges/en_ctc.nemo
 
 # 5. vers le C, et vérification
 python train/export.py c.pt model/claudec.bin
+python train/export.py lent_fin.pt model/claudec_low.bin      # sans ce fichier, le mode lent n'est pas compilé
 cmake --build build && python train/check_c.py c.pt build/claudec phrase.wav
 
 # 6. comparaison finale avec les autres codecs, sur le jeu de test
@@ -225,7 +237,8 @@ Les phrases de test exactes sont dans [`eval/phrases_en.txt`](eval/phrases_en.tx
 | `data.py` | tirage des extraits, bruits de station, train d'impulsions |
 | `prepare.py` | corpus vers PCM 16 kHz et hauteur de référence |
 | `train.py` | entraînement du mode normal |
-| `train_low.py` | entraînement du mode lent, avec le juge |
+| `train_feat.py` | mode lent, phase rapide, sans synthétiser le son |
+| `train_low.py` | mode lent, affinage avec le juge |
 | `juge.py` | juge d'entraînement : encodeur Whisper dérivable |
 | `export.py` | modèle PyTorch vers le fichier int8 du code C |
 | `check_c.py` | le C et PyTorch donnent-ils les mêmes bits ? |

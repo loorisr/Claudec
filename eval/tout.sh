@@ -7,7 +7,7 @@ D=$1 CL=$2 C2=$3 CC=$4 O=$5; E=$(dirname "$0"); PY=${PY:-python3} PYC=${PYC:-$PY
 [ -d $O/ref ] || { $PY $E/jeux.py $D/test/ls_test.parquet en $O --liste $E/phrases_en.txt --n 200; $PY $E/jeux.py $D/test/mls_fr_test.parquet fr $O --liste $E/phrases_fr.txt; }
 for b in 400 600; do $PY $E/coder.py claudec $CL $O/ref $O/claudec_$b -b $b; done
 $PY $E/coder.py claudec $CL $O/ref $O/claudec_600_ber3 -b 600 -e .03
-if $CL 2>&1 | grep -q 'mode lent'; then                                       # binaire avec le mode lent
+if $CL sim -l < /dev/null 2> /dev/null; then                                   # binaire avec le mode lent
   for b in 400 600; do $PY $E/coder.py claudec $CL $O/ref $O/claudec_lent_$b -l -b $b; done
   $PY $E/coder.py claudec $CL $O/ref $O/claudec_lent_600_ber3 -l -b 600 -e .03; LENT="claudec_lent_600-codec2_700C claudec_lent_400-codec2_500A claudec_lent_600-claricodec"
 fi
