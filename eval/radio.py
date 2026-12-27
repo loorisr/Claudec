@@ -2,8 +2,9 @@
 radio.py <dossier de phrases> <sortie> <mode> <canal:bruit>...
 
 mode  : rade2 (RADE v2), cl500 cl600 (mode lent), c500A c700C (Codec2), ssb (BLU), fargan (vocodeur de RADE seul)
-canal : awgn (stable) ou mpp (évanouissements de 0,7 Hz, échos de 2 ms) ; bruit : dB dans 3 kHz, puissance moyenne, ou inf
+canal : awgn (stable), mpp (évanouissements de 0,7 Hz, échos de 2 ms), mpd (1,4 Hz, 4 ms) ou echoN (0,7 Hz, N ms) ; bruit : dB dans 3 kHz, puissance moyenne, ou inf
 Variables : C2 = build du fork de Codec2, avec hfgen ; RADE = dépôt radae construit ; EVAN = évanouissements ; CLAUDEC = libclaudec.so
+RADE amélioré : SYNCHRO=1, synchronisation moins nerveuse ; DECODEUR=<point de rade/entraine.py> ; SUFFIXE, ajouté au nom du mode dans la sortie
 
 Toutes les phrases sont mises bout à bout : le récepteur se synchronise une fois au début, comme à l'antenne. Même programme
 de canal pour tous, `ch` de Codec2, mêmes évanouissements. Les codecs à bits passent par le modem OFDM et le code correcteur de FreeDV 700D."""
@@ -24,7 +25,7 @@ def x8(x): return np.clip(np.round(resample_poly(x.astype('f4'), 1, 2)), -32768,
 def x16(y): return np.clip(np.round(resample_poly(y.astype('f4'), 2, 1)), -32768, 32767).astype('<i2')
 
 def canal(tx, ch, snr):                                  # deux passages : mesurer la puissance, puis ajouter le bruit voulu ; -> reçu, facteur de crête
-    opt = ['-', '-', '-f', 0, '--fading_dir', EVAN] + (['--' + ch] if ch != 'awgn' else []); lit = lambda e, k: float(e.split(k)[1].split()[0])
+    opt = ['-', '-', '-f', 0, '--fading_dir', EVAN] + ([] if ch == 'awgn' else ['--mpp', '--multipath_delay', ch[4:]] if ch[:4] == 'echo' else ['--' + ch]); lit = lambda e, k: float(e.split(k)[1].split()[0])
     _, e = run([C2 + '/src/ch', *opt, '--No', -100], tx.tobytes()); s0, crete = lit(e, 'SNR3k(dB):'), lit(e, 'CPAPR.....:')
     y, e = run([C2 + '/src/ch', *opt, '--No', -100 if snr is None else -100 + s0 - snr], tx.tobytes()); assert 'finished' not in e and (snr is None or abs(lit(e, 'SNR3k(dB):') - snr) < .3), e
     return np.frombuffer(y, '<i2'), crete
@@ -53,15 +54,36 @@ def rade_rx(y):
     def gain(o, r): a = o.AGC_ALPHA; o.agc_power = float(lfilter([1 - a], [1, -a], np.abs(r) ** 2, zi=[a * o.agc_power])[0][-1]); return float(np.clip(o.agc_target / (np.sqrt(o.agc_power) + 1e-6), .1, 10))
     V.RADEv2Receiver._compute_autocorr, V.RADEv2Receiver._compute_gain = autocorr, gain
     w = m.w.numpy(); rx = (y / 4000).astype(np.csingle); f = complex_bpf(101, 8000, 1.2 * (w[-1] - w[0]) * 8000 / (2 * np.pi), (w[-1] + w[0]) * 8000 / (4 * np.pi), 160000); rx = np.concatenate([f.bpf(rx[i:i + 160000]).copy() for i in range(0, len(rx), 160000)])
-    r = V.RADEv2Receiver(m, s, A); nin = L; p = nsync = 0; out = []; ref = None; vide = reglages(np.zeros(16000, '<i2'))[50]
+    if os.environ.get('SYNCHRO'): A.hangover = 200; calme(V.RADEv2Receiver)
+    r = V.RADEv2Receiver(m, s, A); nin = L; p = nsync = 0; out = []; Z = {}; ref = None; vide = reglages(np.zeros(16000, '<i2'))[50]
     with torch.inference_mode():
         while p + nin < len(rx):
             r.s += 1; a, p = p, p + nin; r.state, f, nin, *_ = r._process_symbol(rx[a:p], nin); nsync += r.state == 'sync'; r.timing_adj = 1
             if f is None: continue
             r.i += 1; ref = p % 320 if ref is None else ref; k = int(np.floor((p - ref) / 320 + .25))      # place de la trame : une trame non reçue laisse un silence, pas un décalage
             while len(out) < k: out.append(np.tile(vide, (4, 1)))
-            if len(out) == k: g = np.zeros((4, 36), 'f'); g[:, :20] = f[0, :, :20].numpy(); out.append(g)
+            if len(out) == k: g = np.zeros((4, 36), 'f'); g[:, :20] = f[0, :, :20].numpy(); out.append(g); Z[k] = r.az_hat[0, 0].clone()
+        if os.environ.get('DECODEUR'): out = decode(os.environ['DECODEUR'], Z, len(out), vide)
     return fargan(np.concatenate(out)), dict(synchro=nsync / max(1, r.s), acquisitions=r.n_acq)
+
+def calme(R):                                            # la synchronisation d'origine lâche au moindre doute : deux règles plus patientes
+    pas, fin = R._process_sync, R._detect_eoo
+    def eoo(o):                                          # « fin de transmission » : à confirmer par la disparition du signal
+        if fin(o): o.fin = 40; o.eoo_smooth = 0.
+        return False
+    def sync(o, sig, sine):                              # saut de calage ou de fréquence : 0,5 s de confirmation au lieu de 0,1 s
+        c = o.count1; o.count1 = -10 ** 9; suite, f = pas(o, sig, sine); o.fin = max(0, getattr(o, 'fin', 0) - 1)
+        if o.fin and not sig: o.fin = o.count = 0; return 'idle', None
+        o.count1 = c + 1 if sig and (o.new_sig_delta_hat or o.new_sig_f_hat) else 0
+        if o.count1 == 25 and suite == 'sync': suite = 'idle'; o.count = o.count1 = 0
+        return suite, f
+    R._process_sync, R._detect_eoo = sync, eoo
+def decode(pt, Z, N, vide):                              # trames remises à leur place, zéros là où rien n'est arrivé ; 0,5 s sans rien = silence
+    import torch; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + '/../rade'); from recepteur import charge; d = charge(pt); z = torch.zeros(1, N + d.D, 56); recu = np.zeros(N, bool)
+    for k, v in Z.items(): z[0, k] = v; recu[k] = True
+    with torch.inference_mode(): g = d(z)[0][0].numpy()[..., :20].copy()
+    g[..., 18] = np.maximum(g[..., 18], -1.4); trou = np.convolve(~recu, np.ones(13), 'same') >= 13
+    return [np.tile(vide, (4, 1)) if trou[k] else np.c_[g[k], np.zeros((4, 16), 'f')] for k in range(N)]
 
 # ---- codecs à bits, modem 700D et code correcteur ----
 def claudec():
@@ -104,7 +126,7 @@ if __name__ == '__main__':
     elif mode == 'ssb': tx = ssb_tx(x, pos); fixe = retard(x, x16(canal(tx, 'awgn', None)[0]))                       # mesuré sans bruit : sous le bruit, l'enveloppe ne suffit plus
     elif mode != 'fargan': tx, b, nd = bits_tx(x, mode)
     for p in points:
-        ch, snr = p.split(':'); nom = f'{mode}_{ch}_{snr.replace("-", "m")}'; st = {}                                # m3 = -3 dB
+        ch, snr = p.split(':'); nom = f'{mode}{os.environ.get("SUFFIXE", "")}_{ch}_{snr.replace("-", "m")}'; st = {}                                # m3 = -3 dB
         if mode == 'fargan': y = fargan(reglages(x))
         else:
             r, st['crete_dB'] = canal(tx, ch, None if snr == 'inf' else float(snr))
