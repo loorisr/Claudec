@@ -24,7 +24,7 @@ static const unsigned int claudec_model_low_size = 0;
 #endif
 
 typedef struct { int no, ni; const float *scale, *bias; const int8_t *w; } dense;   /* w : blocs de 16 lignes */
-typedef struct { int n; dense x, h; } gru;                                          /* portes r, z, n empilées */
+typedef struct { int n; float keep; dense x, h; } gru;                              /* portes r, z, n empilées */
 
 typedef struct {
     int ready;                                                                      /* 1 : chargé, -1 : illisible */
@@ -158,7 +158,7 @@ static void dense_run(const dense *d, const float *x, float *y) {
         for (int i = o; i < o + 16; i++) y[i] = y[i] * d->scale[i] + d->bias[i];
     }
 }
-/* x += GRU(x) (connexion résiduelle) ; convention PyTorch */
+/* x += GRU(x) (connexion résiduelle) ; convention PyTorch, plus un oubli lent de l'état (voir load_net) */
 static void gru_res(const gru *g, float *s, float *x) {
     int n = g->n; float a[3 * EH], b[3 * EH];
     dense_run(&g->x, x, a); dense_run(&g->h, s, b);
@@ -166,7 +166,7 @@ static void gru_res(const gru *g, float *s, float *x) {
     vsigmoid(a, 2 * n);
     for (int i = 0; i < n; i++) a[2*n+i] += a[i] * b[2*n+i];
     vtanh(a + 2 * n, n);
-    for (int i = 0; i < n; i++) { s[i] = a[n+i] * s[i] + (1.f - a[n+i]) * a[2*n+i]; x[i] += s[i]; }
+    for (int i = 0; i < n; i++) { s[i] = a[n+i] * s[i] + (1.f - a[n+i]) * a[2*n+i]; x[i] += s[i]; s[i] *= g->keep; }
 }
 /* x += silu(conv causale k=3) ; m : 2 derniers x */
 static void conv_res(const dense *d, float *m, float *x) {
@@ -203,6 +203,12 @@ static int load_net(net *n, const unsigned char *data, unsigned size, int low) {
     p = load_dense(p, &n->du, SUB * DA, DH); p = load_dense(p, &n->dc2, DA, 3 * DA);
     p = load_gru(p, &n->dg3, DA, DA);        p = load_dense(p, &n->dout, NOUT, DA);
     if (!p || p != data + size) return 0;
+    /* Oubli lent, en mode lent seulement.  Ce réseau a appris sur des extraits de quelques secondes ; sans oubli, son état dérive
+     * en moins d'une minute de parole continue : de 36 à 43 % de mots faux en français, de 12 à 20 % en anglais.  OUBLI est la
+     * constante de temps en secondes ; de 2 à 12 s, le résultat est le même. */
+#define OUBLI 12.f
+    { gru *g[] = { &n->eg1, &n->eg2, &n->dg1, &n->dg2, &n->dg3, &n->eg3, &n->eg4, &n->dg4, &n->dg5 };
+      for (int i = 0; i < (low ? 9 : 5); i++) g[i]->keep = low ? expf(-(i < 4 ? .04f : i == 4 ? .01f : .08f) / OUBLI) : 1.f; }
     n->ready = 1;
     return 1;
 }

@@ -24,7 +24,7 @@ static void voice(int16_t *pcm, long pos) {
 }
 static double rms(const int16_t *x, int n) { double s = 0; for (int i = 0; i < n; i++) s += (double)x[i] * x[i]; return sqrt(s / n); }
 
-/* Dix minutes de parole continue : l'état récurrent ne doit pas dériver. */
+/* Dix minutes de parole continue : l'état récurrent ne doit pas dériver, ni en niveau, ni dans ses choix. */
 static void long_run(claudec_encoder *e, claudec_decoder *d, int nb) {
     int16_t in[CLAUDEC_LOW_FRAME], out[CLAUDEC_LOW_FRAME]; uint8_t p[8]; double ei = 0, eo = 0; long n = 9600000 / FR;
     for (long k = 0; k < n; k++) {
@@ -33,6 +33,17 @@ static void long_run(claudec_encoder *e, claudec_decoder *d, int nb) {
     }
     printf("  apres 10 min : ecart de niveau %.1f dB\n", 10 * log10(eo / ei));
     CHECK(fabs(10 * log10(eo / ei)) < 6);
+    /* mode lent, 20 s de plus : presque les mêmes bits qu'un codeur parti 10 s plus tôt (8 % de différents sans relais) */
+    if (FR != CLAUDEC_LOW_FRAME) return;
+    claudec_encoder *neuf = claudec_encoder_create_mode(CLAUDEC_LOW); uint8_t q[8]; long bits = 0, diff = 0, m = 480000 / FR;
+    CHECK(neuf); if (!neuf) return;
+    for (long k = 0; k < m; k++) {
+        voice(in, (n + k) * FR); claudec_encode(e, in, p, nb); claudec_encode(neuf, in, q, nb);
+        if (k >= m / 3) for (int i = 0; i < 8 * nb; i++, bits++) diff += (p[i >> 3] ^ q[i >> 3]) >> (i & 7) & 1;
+    }
+    printf("  apres 10 min : %.1f %% de bits differents d'un codeur neuf\n", 100. * diff / bits);
+    CHECK(diff * 100 < 3 * bits);
+    claudec_encoder_destroy(neuf);
 }
 
 static void base(claudec_mode mode, int MIN, int MAX) {

@@ -5,6 +5,16 @@ ck, exe, wav = sys.argv[1:4]
 sd = torch.load(ck, weights_only=True)["ema"]; low = 'enc.d2.weight' in sd; N, opt, sh = (56, ['-l', '-b', '700'], 960) if low else (128, ['-b', '3200'], 480)
 x, _ = sf.read(wav, dtype='float32'); x = x[:len(x) // 1280 * 1280]; pcm = np.round(x * 32767).astype('<i2'); x = pcm / np.float32(32768)
 M = ClaudecLow() if low else Claudec(); M.load_state_dict(sd, strict=False)
+if low:                                                               # l'oubli lent du C (load_net dans claudec.c), absent de l'entraînement
+    def oubli(g, garde):
+        def f(x, h=None):
+            o = []
+            for t in range(x.shape[1]): y, h = torch.nn.GRU.forward(g, x[:, t:t + 1], h); h = h * garde; o.append(y)
+            return torch.cat(o, 1), h
+        g.forward = f
+    pas = dict(enc=dict(g1=.04, g2=.04, g3=.08, g4=.08), dec=dict(g1=.04, g2=.04, g3=.01, g4=.08, g5=.08))
+    for q, d in pas.items():
+        for nom, t in d.items(): oubli(getattr(getattr(M, q), nom), np.exp(-t / 12))
 x = np.concatenate([np.zeros(sh, np.float32), x])[:len(x)]            # le C reçoit l'audio 3 trames plus tard (6 en mode lent)
 with torch.no_grad(): z = M.encode(torch.from_numpy(x)[None])[0].numpy()
 bits = subprocess.run([exe, 'enc', *opt], input=pcm.tobytes(), stdout=subprocess.PIPE, check=True).stdout
