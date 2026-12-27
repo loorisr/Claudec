@@ -100,7 +100,7 @@ En mode lent, les quatre premiers objectifs n'ont pas la même échelle. On calc
 
 Un premier essai, avec tous les objectifs ci-dessus d'emblée, a été arrêté au bout de 45 minutes : à 600 bit/s, il donnait 23,7 % de mots faux en anglais et 51,8 % en français sur le jeu de réglage, contre 18,2 % et 47,4 % pour le mode normal. Deux causes probables : trop peu de parole vue par minute, et un écart de spectre qui comptait autant les passages faibles que les forts.
 
-1. **Phase rapide**, [`train/train_feat.py`](train/train_feat.py). Les réglages du synthétiseur suffisent pour calculer l'énergie que le son aura, sans le fabriquer. On la compare à l'original en décibels, avec un poids proportionnel à l'amplitude. Cette pondération suit mieux les mots perdus : corrélation de 0,47 en anglais et 0,44 en français, contre 0,25 et 0,11 sans elle. On traite environ quatre fois plus de parole par minute.
+1. **Phase rapide**, [`train/train_feat.py`](train/train_feat.py). Les réglages du synthétiseur suffisent pour calculer l'énergie que le son aura, sans le fabriquer. On la compare à l'original en décibels, avec un poids proportionnel à l'amplitude. Cette pondération suit mieux les mots perdus : corrélation de 0,47 en anglais et 0,44 en français, contre 0,25 et 0,11 sans elle ([`eval/choix_ecart.py`](eval/choix_ecart.py)). On traite environ quatre fois plus de parole par minute.
 2. **Affinage**, [`train/train_low.py`](train/train_low.py), avec le juge et les objectifs du tableau.
 
 Cette méthode n'est pas encore validée : les résultats seront ajoutés ici.
@@ -260,6 +260,8 @@ Les phrases de test exactes sont dans [`eval/phrases_en.txt`](eval/phrases_en.tx
 | `stoi_pesq.py`, `latence.py` | qualité et retard |
 | `diagnostic.py` | où se perdent les mots : bits, réseau ou synthèse |
 | `choix_juge.py` | quel juge prédit le mieux les mots perdus |
+| `choix_ecart.py` | quel écart de spectre suit le mieux les mots perdus |
+| `hauteur.py` | combien de mots coûte une hauteur de voix mal décodée |
 | `page.js` | vérifie la page de démonstration dans un navigateur |
 | `tout.sh` | toute la comparaison d'un seul coup |
 
