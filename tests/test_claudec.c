@@ -33,7 +33,7 @@ static void long_run(claudec_encoder *e, claudec_decoder *d, int nb) {
     }
     printf("  apres 10 min : ecart de niveau %.1f dB\n", 10 * log10(eo / ei));
     CHECK(fabs(10 * log10(eo / ei)) < 6);
-    /* mode lent, 20 s de plus : presque les mêmes bits qu'un codeur parti 10 s plus tôt (8 % de différents sans relais) */
+    /* mode lent, 20 s de plus : presque les mêmes bits qu'un codeur parti 10 s plus tôt (8 % de différents sans l'oubli de load_net) */
     if (FR != CLAUDEC_LOW_FRAME) return;
     claudec_encoder *neuf = claudec_encoder_create_mode(CLAUDEC_LOW); uint8_t q[8]; long bits = 0, diff = 0, m = 480000 / FR;
     CHECK(neuf); if (!neuf) return;

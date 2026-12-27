@@ -229,6 +229,7 @@ Les phrases de test exactes sont dans [`eval/phrases_en.txt`](eval/phrases_en.tx
 - **Passer les poids sur 8 bits peut changer les paquets.** Après l'affinage du mode lent, 2,4 % des bits différaient entre le C et PyTorch, contre 0,4 % avant : quelques poids de la couche de sortie étaient devenus bien plus grands que les autres. [`train/export.py`](train/export.py) arrondit maintenant cette couche en compensant chaque erreur sur les poids suivants, d'après des extraits d'entraînement. Il reste 1,5 % d'écart, sans effet démontré sur les mots faux. Toujours lancer [`train/check_c.py`](train/check_c.py) après un export, et mesurer avec le programme C, pas avec PyTorch.
 - **Une machine qui se bloque fausse un entraînement réglé sur l'horloge.** `train_low.py` compte les minutes de calcul, pas les minutes écoulées.
 - **Mesurer pendant l'entraînement le ralentit**, et peut saturer la mémoire : le juge anglais en occupe 5 Go.
+- **Mesurer phrase par phrase cache les dérives.** Le mode lent a appris sur des extraits courts et repartait de zéro à chaque phrase de test : tout semblait bon. En parole continue, il perdait 11 points en français au bout d'une minute. Toujours mesurer aussi un flux continu de plusieurs minutes, comme le fait [`eval/radio.py`](eval/radio.py).
 - **Une phrase n'est pas une preuve.** Écouter reste indispensable, mais on choisit toujours sans le vouloir les exemples qui arrangent.
 
 ## 7. Tous les scripts

@@ -26,7 +26,7 @@ Recommandation tirée de tous les essais, au 27 décembre 2026. C'est pour l'ess
 
 Le fork [loorisr/codec2](https://github.com/loorisr/codec2#500a-over-hf-radio-channels) l'a déjà vérifié en simulation : même modem, même puissance, même largeur de bande, donc plus de protection pour 500A que pour 700C. Sur un mauvais canal HF (MPP : évanouissements de 0,7 Hz, échos de 2 ms), 500A à 2 dB de rapport signal sur bruit obtient les mêmes notes de qualité que 700C à 12 dB.
 
-Entre 500 et 600 bit/s, 600 l'emporte dès que le signal n'est pas très faible : jusqu'à -3 dB sur canal stable, 3 dB avec évanouissements ([mesures](COMPARAISON.md#sur-lair-face-à-rade)).
+Entre 500 et 600 bit/s, 600 l'emporte dès que le signal n'est pas très faible : jusqu'à -1 dB sur canal stable, 3 dB avec évanouissements ([mesures](COMPARAISON.md#sur-lair-face-à-rade)).
 
 ### Ce qu'on ne sait pas
 
@@ -39,7 +39,7 @@ Entre 500 et 600 bit/s, 600 l'emporte dès que le signal n'est pas très faible 
 
 [RADE](https://freedv.org/radio-autoencoder/), dans FreeDV, ne passe pas par des bits : le réseau produit directement les symboles radio, avec des [valeurs continues](https://arxiv.org/abs/2505.06671). Le projet annonce une voix de 8 kHz de bande audio, dans 820 Hz de bande radio pour la version 2, jusqu'à -5 dB de rapport signal sur bruit.
 
-**Testé depuis, il gagne nettement** sur canal HF simulé ([mesures](COMPARAISON.md#sur-lair-face-à-rade)) : avec évanouissements à 3 dB, 7,2 % / 16,9 % de mots faux, contre 22,8 % / 44,5 % pour le mode lent à 600 bit/s.
+**Testé depuis, il gagne nettement** sur canal HF simulé ([mesures](COMPARAISON.md#sur-lair-face-à-rade)) : avec évanouissements à 3 dB, 7,2 % / 16,9 % de mots faux, contre 17,2 % / 33,3 % pour le mode lent à 600 bit/s.
 
 - **RADE** est donc le meilleur choix si le seul but est la phonie en HF, avec un modem dédié.
 - **Un codec à bits** comme Claudec reste nécessaire pour passer par un modem existant, un réseau numérique, un relais ou un enregistrement.
@@ -47,9 +47,8 @@ Entre 500 et 600 bit/s, 600 l'emporte dès que le signal n'est pas très faible 
 ### Par quoi continuer
 
 1. **Écouter** le mode lent sur de vraies voix de radio, avec micro et bruit de station.
-2. **Corriger la dérive du mode lent** quand il tourne longtemps ([détails](COMPARAISON.md#ce-que-ce-test-a-révélé-sur-claudec)).
-3. **Améliorer le récepteur de RADE** sans toucher à l'émetteur, pour rester compatible avec les stations actuelles : un décodeur qui attend un peu plus et apprend avec un juge de compréhension.
-4. Ensuite seulement, décider si la variante plus petite décrite ci-dessous vaut l'effort.
+2. **Améliorer le récepteur de RADE** sans toucher à l'émetteur, pour rester compatible avec les stations actuelles : un décodeur qui attend un peu plus et apprend avec un juge de compréhension.
+3. Ensuite seulement, décider si la variante plus petite décrite ci-dessous vaut l'effort.
 
 ## La variante plus petite : pourquoi cette piste
 
