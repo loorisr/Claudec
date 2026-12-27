@@ -59,7 +59,7 @@ Deux modes partagent ces étapes :
 | Débit | 400 à 3200 bit/s | 300 à 700 bit/s |
 | Retard total | 80 ms | 150 ms |
 | Paramètres | 4,2 M | 7,7 M |
-| État | disponible | modèle provisoire, entraînement en cours |
+| État | disponible | disponible |
 
 Le mode lent reprend le réseau du mode normal et ajoute un étage qui travaille toutes les 80 ms. Il voit la voix 50 ms en avance au lieu de 20. Coder deux syllabes voisines ensemble coûte moins de bits que les coder séparément.
 
@@ -103,7 +103,7 @@ Un premier essai, avec tous les objectifs ci-dessus d'emblée, a été arrêté 
 1. **Phase rapide**, [`train/train_feat.py`](train/train_feat.py). Les réglages du synthétiseur suffisent pour calculer l'énergie que le son aura, sans le fabriquer. On la compare à l'original en décibels, avec un poids proportionnel à l'amplitude. Cette pondération suit mieux les mots perdus : corrélation de 0,47 en anglais et 0,44 en français, contre 0,25 et 0,11 sans elle ([`eval/choix_ecart.py`](eval/choix_ecart.py)). On traite environ quatre fois plus de parole par minute.
 2. **Affinage**, [`train/train_low.py`](train/train_low.py). L'écart pondéré de la phase rapide reste la référence ; on y ajoute le juge et le discriminateur, sur quelques extraits dont on fabrique le son.
 
-À la fin de la phase rapide : 11,2 % de mots faux en anglais et 33,1 % en français à 600 bit/s, contre 18,2 % et 47,4 % pour le mode normal. Détails dans [COMPARAISON.md](COMPARAISON.md#mode-lent-de-claudec--résultats-provisoires). L'affinage est en cours.
+À la fin de la phase rapide : 11,2 % de mots faux en anglais et 33,1 % en français à 600 bit/s, contre 18,2 % et 47,4 % pour le mode normal. Détails dans [COMPARAISON.md](COMPARAISON.md#mode-lent-de-claudec--résultats-provisoires). L'affinage l'a amélioré à tous les débits : 10,0 % et 30,4 %.
 
 ## 4. Les juges
 
@@ -204,7 +204,7 @@ python eval/wer_nemo.py reglage/ reglage/wer.json --en donnees/juges/en_ctc.nemo
 
 # 5. vers le C, et vérification
 python train/export.py c.pt model/claudec.bin
-python train/export.py lent_fin.pt model/claudec_low.bin      # sans ce fichier, le mode lent n'est pas compilé
+python train/export.py lent_fin.pt model/claudec_low.bin corpus/      # sans ce fichier, le mode lent n'est pas compilé
 cmake --build build && python train/check_c.py c.pt build/claudec phrase.wav
 
 # 6. comparaison finale avec les autres codecs, sur le jeu de test
@@ -224,6 +224,8 @@ Les phrases de test exactes sont dans [`eval/phrases_en.txt`](eval/phrases_en.tx
 - **Trop peu de phrases.** Sur 24 phrases françaises, ClariCodec semblait mauvais en français. Sur 120, il est premier.
 - **Le retard fausse STOI et PESQ.** Il faut recaler les deux sons avant de les comparer (`align()` dans [`train/metrics.py`](train/metrics.py)). Les mots faux n'ont pas ce problème.
 - **Les métriques de qualité ne disent pas si l'on comprend.** Claudec 600 a un meilleur STOI que Codec2 700C, mais plus de mots faux en anglais.
+- **Passer les poids sur 8 bits peut changer les paquets.** Après l'affinage du mode lent, 2,4 % des bits différaient entre le C et PyTorch, contre 0,4 % avant : quelques poids de la couche de sortie étaient devenus bien plus grands que les autres. [`train/export.py`](train/export.py) arrondit maintenant cette couche en compensant chaque erreur sur les poids suivants, d'après des extraits d'entraînement. Il reste 1,5 % d'écart, sans effet démontré sur les mots faux. Toujours lancer [`train/check_c.py`](train/check_c.py) après un export, et mesurer avec le programme C, pas avec PyTorch.
+- **Une machine qui se bloque fausse un entraînement réglé sur l'horloge.** `train_low.py` compte les minutes de calcul, pas les minutes écoulées.
 - **Mesurer pendant l'entraînement le ralentit**, et peut saturer la mémoire : le juge anglais en occupe 5 Go.
 - **Une phrase n'est pas une preuve.** Écouter reste indispensable, mais on choisit toujours sans le vouloir les exemples qui arrangent.
 

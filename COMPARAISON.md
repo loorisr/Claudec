@@ -31,13 +31,14 @@ Les écarts entre deux codecs, calculés phrase par phrase, sont plus précis qu
 
 ## Mode lent de Claudec : résultats provisoires
 
-Le mode lent (paquets de 80 ms, 7,7 M de paramètres, 150 ms de retard) est en cours d'entraînement. Trois étapes ont été mesurées :
+Le mode lent (paquets de 80 ms, 7,7 M de paramètres, 150 ms de retard) a été mesuré à plusieurs étapes de son entraînement :
 
 | Étape | Où en est l'entraînement | Modèle |
 |---|---|---|
-| **A** | un tiers de la phase rapide (étape 1 500) | `c878ed87`, dans le dépôt (`model/claudec_low.bin`), **provisoire** |
+| **A** | un tiers de la phase rapide (étape 1 500) | `c878ed87`, provisoire, remplacé depuis |
 | **B** | fin de la phase rapide (étape 5 000) | pas dans le dépôt |
-| **C** | un quart de l'affinage avec le juge (étape 1 000) | pas dans le dépôt, entraînement en cours |
+| **C** | un quart de l'affinage avec le juge (étape 1 000) | pas dans le dépôt |
+| **Finale** | fin de l'affinage (étape 3 950) | `4f61f839`, dans le dépôt (`model/claudec_low.bin`) ; **mesure sur les phrases de test en cours** |
 
 Les deux phases sont expliquées dans le [tutoriel](TUTORIEL.md#mode-lent--deux-phases).
 
