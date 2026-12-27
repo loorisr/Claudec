@@ -1,10 +1,55 @@
-# Pistes : un codec inspiré de Codec2, en mieux
+# Pistes
 
-État au 27 décembre 2026 : **idée notée, rien n'est lancé.**
+Ce document contient deux choses : l'[architecture recommandée](#architecture-recommandée) d'après nos essais, puis une idée de [codec plus petit, inspiré de Codec2](#la-variante-plus-petite--pourquoi-cette-piste).
 
-> **Mise à jour.** Ce document a été écrit avant la fin de l'entraînement du mode lent. Depuis, le [mode lent](COMPARAISON.md) devance 500A à débit égal en français (30,2 % contre 35,1 %) et avec des bits faux dans les deux langues. L'intérêt de cette piste est donc surtout la taille : faire aussi bien avec environ 1 M de paramètres. Il faudrait maintenant battre le mode lent, pas seulement 500A.
+État de cette idée au 27 décembre 2026 : **notée, rien n'est lancé.**
 
-## Pourquoi cette piste
+> **Mise à jour.** Cette idée a été écrite avant la fin de l'entraînement du mode lent. Depuis, le [mode lent](COMPARAISON.md) devance 500A à débit égal en français (30,2 % contre 35,1 %) et avec des bits faux dans les deux langues. L'intérêt de cette piste est donc surtout la taille : faire aussi bien avec environ 1 M de paramètres. Il faudrait maintenant battre le mode lent, pas seulement 500A.
+
+## Architecture recommandée
+
+Recommandation tirée de tous les essais, au 27 décembre 2026. C'est pour l'essentiel celle du [mode lent](README.md#sous-700-bits). La suite du document décrit une variante plus petite, pas encore essayée. Sauf mention contraire, les chiffres sont des mots faux sur les phrases de test (anglais / français) ; détails dans [COMPARAISON.md](COMPARAISON.md).
+
+| Choix | Pourquoi |
+|---|---|
+| **Synthèse classique**, impulsions et bruit filtrés, pilotée par un réseau | Avec des réglages idéaux, elle ne perd rien de mesurable sur 20 phrases ([ci-dessous](#où-se-perdent-les-mots)). Le codec entier tient dans 3 % d'un cœur de PC. |
+| **Petit réseau récurrent**, de 1 à 8 M de paramètres | Le mode lent en a 7,7 M. 500A va déjà loin avec 0,6 M. |
+| **Paquets de 80 ms**, environ 150 ms de retard | Le mode lent et 500A font ce choix. Le retard reste acceptable en alternat. |
+| **500 à 600 bit/s de voix** | 600 : 6,5 % / 24,7 %. 700 n'apporte rien de démontré. 300 perd trop de mots : 19,9 % / 48,4 %. |
+| **Bits rangés par importance**, décodeur à décisions souples | On protège mieux les premiers bits et on change de débit d'un paquet à l'autre. |
+| **Erreurs radio simulées pendant l'entraînement** | Avec 3 % de bits faux, le mode lent à 600 bit/s reste à 9,3 % / 32,1 %. |
+| **Entraînement en deux phases** : les réglages, puis le son avec un juge | Un premier essai sans cette méthode donnait 23,7 % / 51,8 % à 600 bit/s sur les phrases de réglage. Avec elle, le modèle final y donne 10,0 % / 30,4 %. |
+
+### Sur l'air
+
+**Envoyer 500 à 600 bit/s de voix et donner le reste du débit à un code correcteur**, plutôt qu'à plus de voix.
+
+Le fork [loorisr/codec2](https://github.com/loorisr/codec2#500a-over-hf-radio-channels) l'a déjà vérifié en simulation : même modem, même puissance, même largeur de bande, donc plus de protection pour 500A que pour 700C. Sur un canal HF moyen (MPP), 500A à 2 dB de rapport signal sur bruit obtient les mêmes notes de qualité que 700C à 12 dB.
+
+Le choix entre 500 et 600 bit/s n'est pas tranché. À 600 on comprend mieux sans code correcteur, à 500 on protège mieux.
+
+### Ce qu'on ne sait pas
+
+- **La part de chaque choix.** Entre le mode normal et le mode lent, la durée des paquets, la taille du réseau et l'entraînement ont changé en même temps. Le mode normal progresserait peut-être beaucoup avec la même méthode.
+- **D'où vient la résistance aux erreurs.** Le décodeur de 500A a lui aussi appris avec des bits faux, et il monte pourtant à 23,2 % / 56,4 %. L'entraînement n'explique donc pas tout. Deux différences possibles, non testées : le codeur de Claudec apprend lui aussi avec les erreurs, et chacun de ses bits est indépendant. Dans le fork, entraîner le codeur avec des erreurs avait donné un moins bon résultat.
+- **La hauteur codée à part**, comme dans Codec2. Elle n'aide pas à comprendre les mots, mais serait plus facile à protéger.
+- **L'écoute humaine et l'essai sur l'air.** Ni l'un ni l'autre n'a été fait.
+
+### L'autre voie : RADE
+
+[RADE](https://freedv.org/radio-autoencoder/), dans FreeDV, ne passe pas par des bits : le réseau produit directement les symboles radio, avec des [valeurs continues](https://arxiv.org/abs/2505.06671). Le projet annonce une voix de 8 kHz de bande audio, dans 820 Hz de bande radio pour la version 2, jusqu'à -5 dB de rapport signal sur bruit. Nous ne l'avons pas testé.
+
+- **RADE** paraît le plus adapté si le seul but est la phonie en HF, avec un modem dédié.
+- **Un codec à bits** comme Claudec reste nécessaire pour passer par un modem existant, un réseau numérique, un relais ou un enregistrement.
+
+### Par quoi continuer
+
+1. **Écouter** le mode lent sur de vraies voix de radio, avec micro et bruit de station.
+2. **Le passer dans la chaîne HF simulée du fork**, avec code correcteur, à 500 et 600 bit/s, face à 500A et 700C. C'est ce qui tranchera le débit.
+3. **Le comparer à RADE** à même puissance et même canal.
+4. Ensuite seulement, décider si la variante plus petite décrite ci-dessous vaut l'effort.
+
+## La variante plus petite : pourquoi cette piste
 
 Le mode 500A du fork [loorisr/codec2](https://github.com/loorisr/codec2) se fait mieux comprendre que Claudec 600, avec un débit plus faible et un réseau sept fois plus petit. Mots faux sur les phrases de test, liaison propre (intervalles à 95 %, détails dans [COMPARAISON.md](COMPARAISON.md)) :
 
