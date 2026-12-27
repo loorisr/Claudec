@@ -94,14 +94,14 @@ Chaque extrait reçoit un débit au hasard, puis, avec une certaine probabilité
 | Trames soufflées | utiliser du bruit, pas des impulsions, pour les « s » et les « f » |
 | Bits équilibrés et décorrélés | que chaque bit apporte une information nouvelle |
 
-En mode lent, les quatre premiers objectifs n'ont pas la même échelle. On calcule donc séparément la correction que chacun demande **sur le son**, on les ramène toutes à la même taille, puis on les additionne avec des poids choisis (`--wm`). Un poids de 1 veut alors vraiment dire « autant que le spectre ».
+Pendant l'affinage du mode lent, ces objectifs n'ont pas la même échelle. On calcule donc séparément la correction que chacun demande **sur les réglages du synthétiseur**, on les ramène toutes à la même taille, puis on les additionne avec des poids choisis (`--wm`). Un poids de 1 veut alors vraiment dire « autant que l'écart de spectre ».
 
 ### Mode lent : deux phases
 
 Un premier essai, avec tous les objectifs ci-dessus d'emblée, a été arrêté au bout de 45 minutes : à 600 bit/s, il donnait 23,7 % de mots faux en anglais et 51,8 % en français sur le jeu de réglage, contre 18,2 % et 47,4 % pour le mode normal. Deux causes probables : trop peu de parole vue par minute, et un écart de spectre qui comptait autant les passages faibles que les forts.
 
 1. **Phase rapide**, [`train/train_feat.py`](train/train_feat.py). Les réglages du synthétiseur suffisent pour calculer l'énergie que le son aura, sans le fabriquer. On la compare à l'original en décibels, avec un poids proportionnel à l'amplitude. Cette pondération suit mieux les mots perdus : corrélation de 0,47 en anglais et 0,44 en français, contre 0,25 et 0,11 sans elle ([`eval/choix_ecart.py`](eval/choix_ecart.py)). On traite environ quatre fois plus de parole par minute.
-2. **Affinage**, [`train/train_low.py`](train/train_low.py), avec le juge et les objectifs du tableau.
+2. **Affinage**, [`train/train_low.py`](train/train_low.py). L'écart pondéré de la phase rapide reste la référence ; on y ajoute le juge et le discriminateur, sur quelques extraits dont on fabrique le son.
 
 Premiers résultats, au tiers de la phase rapide : 14,2 % de mots faux en anglais et 37,0 % en français à 600 bit/s, donc mieux que le mode normal. Détails dans [COMPARAISON.md](COMPARAISON.md#mode-lent-de-claudec--résultats-provisoires). L'affinage reste à faire.
 
@@ -194,7 +194,7 @@ python train/train.py corpus/ c.pt --resume b.pt --adv --minutes 45 --lr 4e-4 -B
 # 3. mode lent, à partir du mode normal : phase rapide, puis affinage avec le juge (en cours de mise au point)
 #    relancer la même commande reprend après une coupure
 python train/train_feat.py corpus/ rapide.pt --base c.pt --minutes 90
-python train/train_low.py corpus/ lent.pt donnees/juges/whisper_small.safetensors --resume rapide_fin.pt --minutes 120 --taps 4 8
+python train/train_low.py corpus/ lent.pt donnees/juges/whisper_small.safetensors --resume rapide_fin.pt --minutes 90
 
 # 4. où en est-on ? jeu de réglage, jamais le jeu de test
 python eval/jeux.py donnees/reglage/ls_dev.parquet en reglage/ --n 80

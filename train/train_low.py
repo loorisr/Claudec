@@ -1,14 +1,16 @@
-"""Mode lent (300 à 700 bit/s, paquets de 80 ms) : entraînement pour l'intelligibilité.
-train_low.py <corpus> <ckpt> <whisper.safetensors> --minutes 120 [--base ckpt_mode_normal | --resume ckpt]
+"""Mode lent (300 à 700 bit/s, paquets de 80 ms), seconde phase : affinage pour l'intelligibilité.
+train_low.py <corpus> <ckpt> <whisper.safetensors> --resume <ckpt de train_feat.py> --minutes 90
 
-Quatre objectifs sur le son produit, dont les gradients sont ramenés à une même échelle puis pondérés :
-spectre, juge (traits de l'encodeur Whisper), discriminateur, et traits du discriminateur.
+L'objectif de la phase rapide (énergie attendue, sur tout le lot) reste la référence. On y ajoute, sur quelques
+extraits dont on fabrique le son : le juge (traits de l'encodeur Whisper), un discriminateur et ses traits.
+Chaque objectif donne une correction sur les réglages du synthétiseur ; elles sont ramenées à la taille de celle de
+référence, puis pondérées (--wm). Un poids de 1 veut donc dire « autant que la référence ».
 """
 import argparse, copy, math, os, time
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 from model import *
 from data import Loader
-from train import SpecLoss, Disc
+from train import Disc
 from juge import WhisperEnc
 
 BIG = ['mls_fr_00', 'mls_fr_17', 'ls360_0000', 'ls360_0012', 'ls360_0024', 'ls360_0036']
@@ -31,69 +33,63 @@ def save(path, ema, D, **k):
     torch.save(dict(ema=ema.state_dict(), disc=D.state_dict(), **k), path + '.tmp'); os.replace(path + '.tmp', path)
 
 def main():
+    from train_feat import ParamLoss
     a = argparse.ArgumentParser(); a.add_argument('root'); a.add_argument('ckpt'); a.add_argument('juge')
-    a.add_argument('--minutes', type=float, default=60); a.add_argument('--resume'); a.add_argument('--base'); a.add_argument('--seed', type=int, default=1)
-    a.add_argument('-B', type=int, default=20); a.add_argument('-T', type=int, default=240); a.add_argument('-W', type=int, default=10)
-    a.add_argument('--lr', type=float, default=8e-4); a.add_argument('--lrmin', type=float, default=.05); a.add_argument('--steps', type=int, default=0)
-    a.add_argument('--taps', type=int, nargs='*', default=[]); a.add_argument('--wm', type=float, nargs=4, default=[1., 1., .25, .5], help='poids : spectre juge adversaire traits')
-    a.add_argument('--sem', type=float, default=.5); a.add_argument('--dwarm', type=int, default=200)
-    a = a.parse_args(); torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed + 100)
-    M = ClaudecLow(); L = SpecLoss(); D = Disc(); W = WhisperEnc(a.juge)
-    if a.base: print('poids repris du mode normal :', M.load_base(torch.load(a.base, weights_only=True)['ema']))
-    if a.resume: r = torch.load(a.resume, weights_only=True); M.load_state_dict(r['ema']); D.load_state_dict(r['disc'])
-    ema = copy.deepcopy(M); t1 = 0; it = 0; og = torch.optim.AdamW(M.parameters(), a.lr, betas=(.8, .98), weight_decay=1e-3)
-    od = torch.optim.AdamW(D.parameters(), 2e-4, betas=(.5, .9))
-    names = [n for n in TRAIN if os.path.exists(f'{a.root}/{n}.idx.npy')]; print(len(names), 'corpus', flush=True)
+    a.add_argument('--minutes', type=float, default=90); a.add_argument('--resume'); a.add_argument('--seed', type=int, default=1)
+    a.add_argument('-B', type=int, default=40); a.add_argument('-T', type=int, default=320); a.add_argument('-W', type=int, default=10, help='extraits synthétisés pour le juge'); a.add_argument('--tj', type=int, default=240)
+    a.add_argument('--lr', type=float, default=5e-4); a.add_argument('--lrmin', type=float, default=.04); a.add_argument('--steps', type=int, default=0); a.add_argument('--fin', type=float, default=.3)
+    a.add_argument('--taps', type=int, nargs='*', default=[4, 8]); a.add_argument('--wm', type=float, nargs=3, default=[1., .15, .3], help='poids : juge adversaire traits')
+    a.add_argument('--sem', type=float, default=.1); a.add_argument('--dwarm', type=int, default=200); a = a.parse_args()
+    torch.manual_seed(a.seed); rng = np.random.default_rng(a.seed + 100); M = ClaudecLow(); L = ParamLoss(); D = Disc(); W = WhisperEnc(a.juge)
+    if a.resume: r = torch.load(a.resume, weights_only=True); M.load_state_dict(r['ema']); r.get('disc') and D.load_state_dict(r['disc'])
+    ema = copy.deepcopy(M); t1 = 0; it = 0; og = torch.optim.AdamW(M.parameters(), a.lr, betas=(.9, .98), weight_decay=1e-3); od = torch.optim.AdamW(D.parameters(), 2e-4, betas=(.5, .9)); nrm = {}
+    names = [n for n in TRAIN if os.path.exists(f'{a.root}/{n}.idx.npy')]
     if os.path.exists(a.ckpt):                                            # reprise exacte après une coupure
         r = torch.load(a.ckpt, weights_only=True); M.load_state_dict(r['M']); ema.load_state_dict(r['ema']); D.load_state_dict(r['disc']); og.load_state_dict(r['og']); od.load_state_dict(r['od'])
-        it, t1 = r['it'], r['t']; a.seed += it; rng = np.random.default_rng(a.seed + 100); print('reprise a', it, round(t1), 'min', flush=True)
-    ld = Loader(a.root, names, a.B, a.T, seed=1000 * a.seed); acc = {}; nrm = {}; o0 = 40; amp = lambda: torch.autocast('cpu', dtype=torch.bfloat16)
-    t0 = time.time() - 60 * t1
+        it, t1 = r['it'], r['t']; nrm = {k: torch.tensor(v) for k, v in r['nrm'].items()}; rng = np.random.default_rng(a.seed + it + 100); print('reprise à', it, round(t1), 'min', flush=True)
+    ld = Loader(a.root, names, a.B, a.T, seed=1000 * (a.seed + it)); acc = {}; o = 40; amp = lambda: torch.autocast('cpu', dtype=torch.bfloat16)
+    j0, j1 = o, o + a.tj; tp = time.time()                                # t1 : minutes de calcul ; un gel de la machine n'y compte pas
     while True:
-        el = (time.time() - t0) / 60 / a.minutes
+        now = time.time(); t1 += min(now - tp, 10) / 60; tp = now; el = t1 / a.minutes
         if (a.steps and it >= a.steps) or el >= 1: break
-        lr = a.lr * min(1, (it + 1) / 200) * (a.lrmin + (1 - a.lrmin) * .5 * (1 + math.cos(math.pi * el)))
-        for g in og.param_groups: g['lr'] = lr
-        X, Y, P, f0 = next(ld); log = {}
-        z, he = M.encode(X, True); q = channel(z, rng); gv, gn, lf, hd = M.dec(q, True)
-        yg = M.syn(gv, gn, P, torch.randn_like(P)); y = yg.detach()[:, o0 * HOP:].requires_grad_(); r = Y[:, o0 * HOP:]
-        # objectifs sur le son : un gradient chacun
-        G = {}; ls = L(y, r); G['spec'], = torch.autograd.grad(ls, y); log['spec'] = ls
-        with torch.no_grad(), amp(): wr = [v.float() for v in W(r[:a.W], a.taps)]
-        with amp(): wy = W(y[:a.W], a.taps)
+        for g in og.param_groups: g['lr'] = a.lr * min(1, (it + 1) / 200) * (a.lrmin + (1 - a.lrmin) * .5 * (1 + math.cos(math.pi * el)))
+        X, Y, P, f0 = next(ld); log = {}; z, he = M.encode(X, True); gv, gn, lf, hd = M.dec(channel(z, rng), True)
+        u, w = gv.detach().requires_grad_(), gn.detach().requires_grad_(); G = {}
+        la, lb = L(u, w, L.cibles(Y, P), o); G['ref'] = torch.autograd.grad(la + a.fin * lb, (u, w)); log.update(env=la, fin=lb)
+        # extraits dont on fabrique le son
+        y = M.syn(u[:a.W, j0:j1], w[:a.W, j0:j1], P[:a.W, j0 * HOP:j1 * HOP], torch.randn(a.W, a.tj * HOP)); r = Y[:a.W, j0 * HOP:j1 * HOP]; yd = y.detach().requires_grad_(); S = {}
+        with torch.no_grad(), amp(): wr = [v.float() for v in W(r, a.taps)]
+        with amp(): wy = W(yd, a.taps)
         sd = [v.reshape(-1, v.shape[-1]).std(0).clamp_min(1e-2) for v in wr]
-        lj = sum(F.smooth_l1_loss(u.float() / s, v / s) for u, v, s in zip(wy, wr, sd)) / len(wr); G['juge'], = torch.autograd.grad(lj, y); log['juge'] = lj
-        if it % 2 == 0 or it >= a.dwarm:                                  # discriminateur : 8 extraits d'une seconde
-            o = int(rng.integers(y.shape[1] - FS + 1)); I = torch.from_numpy(rng.permutation(a.B)[:8]); ys, rs = y[I, o:o + FS], r[I, o:o + FS]
-            with amp(): dr, dg = D(rs), D(ys.detach())
-            lod = sum(((1 - u[0].float()) ** 2).mean() + (v[0].float() ** 2).mean() for u, v in zip(dr, dg)) / 3; od.zero_grad(); lod.backward(); od.step(); log['D'] = lod
-            if it >= a.dwarm:
-                for p in D.parameters(): p.requires_grad_(False)
-                with amp(): dg = D(ys)
-                lg = sum(((1 - v[0].float()) ** 2).mean() for v in dg) / 3; fm = sum((u_.detach().float() - v_.float()).abs().mean() for u, v in zip(dr, dg) for u_, v_ in zip(u[1], v[1])) / 15
-                G['adv'], = torch.autograd.grad(lg, y, retain_graph=True); G['fm'], = torch.autograd.grad(fm, y); log['G'], log['fm'] = lg, fm
-                for p in D.parameters(): p.requires_grad_(True)
-        gy = torch.zeros_like(y)
-        for (k, g), w in zip(G.items(), a.wm):
-            n = g.norm(); nrm[k] = n if k not in nrm else nrm[k] * .98 + n * .02; gy += w * nrm['spec'] / nrm[k] * g       # tout à l'échelle de la perte spectrale
+        lj = sum(F.smooth_l1_loss(p.float() / s, v / s) for p, v, s in zip(wy, wr, sd)) / len(wr); S['juge'], = torch.autograd.grad(lj, yd); log['juge'] = lj
+        k = int(rng.integers(yd.shape[1] - FS + 1)); I = torch.from_numpy(rng.permutation(a.W)[:8]); ys, rs = yd[I, k:k + FS], r[I, k:k + FS]
+        with amp(): dr, dg = D(rs), D(ys.detach())
+        lod = sum(((1 - p[0].float()) ** 2).mean() + (q[0].float() ** 2).mean() for p, q in zip(dr, dg)) / 3; od.zero_grad(); lod.backward(); od.step(); log['D'] = lod
+        if it >= a.dwarm:
+            for p in D.parameters(): p.requires_grad_(False)
+            with amp(): dg = D(ys)
+            lg = sum(((1 - q[0].float()) ** 2).mean() for q in dg) / 3; fm = sum((p_.detach().float() - q_.float()).abs().mean() for p, q in zip(dr, dg) for p_, q_ in zip(p[1], q[1])) / 15
+            S['adv'], = torch.autograd.grad(lg, yd, retain_graph=True); S['fm'], = torch.autograd.grad(fm, yd); log['G'], log['fm'] = lg, fm
+            for p in D.parameters(): p.requires_grad_(True)
+        for q, (n, g) in enumerate(S.items()): G[n] = torch.autograd.grad(y, (u, w), g, retain_graph=q < len(S) - 1)
+        for n, g in G.items(): v = sum(p.square().sum() for p in g).sqrt(); nrm[n] = v if n not in nrm else nrm[n] * .98 + v * .02
+        gu, gw = [sum((1. if n == 'ref' else dict(zip(('juge', 'adv', 'fm'), a.wm))[n]) * nrm['ref'] / nrm[n] * g[q] for n, g in G.items()) for q in (0, 1)]
         # objectifs internes
-        v = (f0 > 0).float(); ce = lambda l: -((f0_target(f0) * torch.log_softmax(l, -1)).sum(-1) * v)[:, o0:].sum() / v[:, o0:].sum()
-        la = M.aux(he).reshape(lf.shape); lp, lq = ce(lf), ce(la)
+        v = (f0 > 0).float(); ce = lambda l: -((f0_target(f0) * torch.log_softmax(l, -1)).sum(-1) * v)[:, o:].sum() / v[:, o:].sum(); lp, lq = ce(lf), ce(M.aux(he).reshape(lf.shape))
         ws = wr[-1] / sd[-1]; ws = ws - ws.mean((0, 1)); nw = ws.shape[1] // 2 * 2
-        sm = lambda head, h: F.smooth_l1_loss(head(h[:a.W, o0 // 4:]).reshape(a.W, -1, ws.shape[-1])[:, :nw], ws[:, :nw])
-        l1, l2 = sm(M.sem, hd), sm(M.sem2, he)
+        sm = lambda head, h: F.smooth_l1_loss(head(h[:a.W, j0 // 4:j1 // 4]).reshape(a.W, -1, ws.shape[-1])[:, :nw], ws[:, :nw]); l1, l2 = sm(M.sem, hd), sm(M.sem2, he)
         bal = z.mean((0, 1)).square().mean(); zc = (z - z.mean((0, 1))).reshape(-1, LBITS); e = zc.square().sum(0).clamp_min(1e-3).sqrt(); C = zc.T @ zc / e.outer(e); cor = (C.square().sum() - LBITS) / LBITS ** 2
-        uv = (F.max_pool1d(v[:, None], 5, 1, 2)[:, 0] == 0).float()[:, o0:]; luv = (F.relu(gv - gn + 2.0).mean(-1)[:, o0:] * uv).sum() / uv.sum().clamp_min(1)
-        loss = .15 * lp + .1 * lq + .05 * bal + .3 * cor + .12 * luv + a.sem * (l1 + .5 * l2); log.update(f0=lp, f0e=lq, bal=bal, cor=cor, uv=luv, sem=l1, seme=l2)
-        og.zero_grad(); torch.autograd.backward([loss, yg], [None, F.pad(gy, (o0 * HOP, 0))]); log['gn'] = nn.utils.clip_grad_norm_(M.parameters(), 1.0); og.step()
+        uv = (F.max_pool1d(v[:, None], 5, 1, 2)[:, 0] == 0).float()[:, o:]; luv = (F.relu(gv - gn + 2.0).mean(-1)[:, o:] * uv).sum() / uv.sum().clamp_min(1)
+        loss = .06 * lp + .03 * lq + .03 * bal + .1 * cor + .05 * luv + a.sem * (l1 + .5 * l2); log.update(f0=lp, cor=cor, uv=luv, sem=l1, seme=l2)
+        og.zero_grad(); torch.autograd.backward([loss, gv, gn], [None, gu, gw]); log['gn'] = nn.utils.clip_grad_norm_(M.parameters(), 1.0); og.step()
         with torch.no_grad():
             d = min(.999, (1 + it) / (10 + it))
             for p, s in zip(ema.parameters(), M.parameters()): p.lerp_(s, 1 - d)
-        for k, x in log.items(): acc.setdefault(k, []).append(float(x.detach()))
+        for n, x in log.items(): acc.setdefault(n, []).append(float(x.detach()))
         it += 1
-        if it % 50 == 0: print(f'{it} {(time.time()-t0)/60:.1f}min lr={lr:.1e} ' + ' '.join(f'{k}={np.mean(x):.4f}' for k, x in acc.items()), flush=True); acc = {}
-        if it % 200 == 0: save(a.ckpt, ema, D, M=M.state_dict(), og=og.state_dict(), od=od.state_dict(), it=it, t=(time.time() - t0) / 60)
-        if it % 2000 == 0: save(a.ckpt[:-3] + f'_{it}.pt', ema, D)
+        if it % 50 == 0: print(f'{it} {t1:.1f}min ' + ' '.join(f'{n}={np.mean(x):.4f}' for n, x in acc.items()), flush=True); acc = {}
+        if it % 250 == 0: save(a.ckpt, ema, D, M=M.state_dict(), og=og.state_dict(), od=od.state_dict(), it=it, t=t1, nrm={n: float(x) for n, x in nrm.items()})
+        if it % 1000 == 0: save(a.ckpt[:-3] + f'_{it}.pt', ema, D)
     save(a.ckpt[:-3] + '_fin.pt', ema, D)
 
 if __name__ == '__main__': main()
