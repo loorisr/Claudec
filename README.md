@@ -1,16 +1,41 @@
 # Claudec
 
-Codec vocal à très bas débit pour la radio amateur : **400 à 3200 bit/s**, en flux, sur un téléphone de milieu de gamme ou un PC.
+Codec vocal à très bas débit pour la radio amateur : **300 à 3200 bit/s**, en flux, sur un téléphone de milieu de gamme ou un PC.
 
-- **Un seul modèle, tous les débits.** Les bits d'un paquet sont rangés par importance : couper la fin du paquet donne le débit inférieur, et l'on peut changer de débit à chaque paquet.
+- **Deux modes.** Le mode lent, de 300 à 700 bit/s, vise la meilleure compréhension avec peu de bits. Le mode normal, de 400 à 3200 bit/s, a un retard plus court.
+- **Un débit variable.** Les bits d'un paquet sont rangés par importance : couper la fin du paquet donne le débit inférieur, et l'on peut changer de débit à chaque paquet.
 - **Pensé pour les mauvaises liaisons.** Le décodeur accepte les décisions souples du modem, masque les paquets perdus et reprend une émission en cours de route.
 - **Son large bande.** 8 kHz de bande audio restituée, au lieu de 4 kHz pour Codec2 ou AMBE.
-- **Léger.** 1 à 1,3 ms de calcul par paquet de 40 ms sur un cœur de PC. C99, sans dépendance, modèle de 4 Mo inclus dans la bibliothèque.
-- **80 ms de retard** au total, codeur et décodeur compris.
+- **Léger.** 1 à 1,3 ms de calcul par paquet de 40 ms sur un cœur de PC en mode normal, 2,4 ms par paquet de 80 ms en mode lent. C99, sans dépendance, modèles inclus dans la bibliothèque (4 et 8 Mo).
+- **80 ms de retard** au total en mode normal, 150 ms en mode lent, codeur et décodeur compris.
 
 ## Résultats
 
-50 phrases de test (24 en français, 26 en anglais), passées dans le binaire C, comparées à Codec2 1.2.0. Aucune n'a servi à l'entraînement ; les locuteurs de LibriTTS-R sont inédits, ceux de FLEURS-R peuvent être communs.
+### Sous 700 bit/s
+
+Part de mots mal reconnus par une reconnaissance vocale, une par langue, sur LibriSpeech (anglais) et Multilingual LibriSpeech (français), avec des phrases jamais utilisées à l'entraînement. Intervalles, écarts, méthode et limites : [COMPARAISON.md](COMPARAISON.md).
+
+| Codec | Débit | Anglais | Français | Anglais, 3 % de bits faux | Français, 3 % de bits faux | Retard | Paramètres |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original | | 1,4 % | 4,9 % | | | | |
+| **Claudec, mode lent** | 700 | 5,9 % | **24,1 %** | | | 150 ms | 7,7 M |
+| **Claudec, mode lent** | 600 | 6,5 % | 24,7 % | **9,3 %** | **32,1 %** | 150 ms | 7,7 M |
+| **Claudec, mode lent** | 500 | 8,6 % | 30,2 % | 12,7 % | 37,0 % | 150 ms | 7,7 M |
+| **Claudec, mode lent** | 400 | 10,3 % | 35,1 % | | | 150 ms | 7,7 M |
+| **Claudec, mode lent** | 300 | 19,9 % | 48,4 % | | | 150 ms | 7,7 M |
+| ClariCodec | 300 | **4,2 %** | 30,0 % | 23,9 % | | 374 ms | 297 M |
+| Codec2 500A | 500 | 10,0 % | 35,1 % | 23,2 % | 56,4 % | 180 ms | 0,6 M |
+| Codec2 700C | 700 | 8,4 % | 37,5 % | 69,0 % | 81,9 % | 70 ms | |
+| Claudec, mode normal | 600 | 11,0 % | 39,7 % | 17,3 % | 48,1 % | 80 ms | 4,2 M |
+| Claudec, mode normal | 400 | 17,6 % | 53,4 % | | | 80 ms | 4,2 M |
+
+- **Le mode lent devance Codec2 700C à débit égal**, dans les deux langues. Il devance Codec2 500A à débit égal en français ; en anglais l'écart n'est pas démontré.
+- **À 300 bit/s, ClariCodec reste loin devant**, avec un réseau 40 fois plus gros.
+- **Le mode lent joue un peu à domicile** : il a appris en partie sur le même genre d'enregistrements, avec d'autres locuteurs.
+
+### Mode normal, de 400 à 3200 bit/s
+
+Mesure plus ancienne, avec un autre juge : ne pas la comparer au tableau précédent. 50 phrases de test (24 en français, 26 en anglais), passées dans le binaire C, comparées à Codec2 1.2.0. Aucune n'a servi à l'entraînement ; les locuteurs de LibriTTS-R sont inédits, ceux de FLEURS-R peuvent être communs.
 
 | Codec | Débit | Mots faux ↓ | avec 3 % de bits faux ↓ | ESTOI ↑ | PESQ-NB ↑ | PESQ-WB ↑ | DNSMOS ↑ |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -28,24 +53,9 @@ Codec vocal à très bas débit pour la radio amateur : **400 à 3200 bit/s**, e
 
 Ce qu'il faut en retenir :
 
-- **Sous 700 bit/s, liaison propre : pas mieux que Codec2 700C.** À 600 bit/s il le devance ici de 7 points, mais une reconnaissance vocale plus fiable ne confirme pas cette avance, et donne même l'ordre inverse sur l'anglais (voir ci-dessous). Le son est plus naturel et plus large, les consonnes sont moins sûres.
+- **Sous 700 bit/s, préférer le mode lent.** À 600 bit/s le mode normal devance ici Codec2 700C de 7 points, mais une reconnaissance vocale plus fiable ne confirme pas cette avance.
 - **Il encaisse les erreurs.** Avec 3 % de bits faux et sans code correcteur, il perd 3 à 6 points ; Codec2 en perd environ 30.
 - **Au-delà de 1600 bit/s il plafonne.** Codec2 3200 reste nettement plus intelligible sur une liaison propre. Mieux vaut alors envoyer 1600 bit/s et consacrer le reste à un code correcteur.
-
-### Face à Codec2 700C, Codec2 500A et ClariCodec
-
-Avec des reconnaissances vocales plus fiables, une par langue, sur LibriSpeech (anglais) et Multilingual LibriSpeech (français). Détails, intervalles et méthode : [COMPARAISON.md](COMPARAISON.md).
-
-| Codec | Débit | Mots faux, anglais | Mots faux, français | Français, 3 % de bits faux | Retard | Paramètres |
-|---|---:|---:|---:|---:|---:|---:|
-| Original | | 1,4 % | 4,9 % | | | |
-| ClariCodec | 300 | 4,2 % | 30,0 % | non mesuré | 374 ms | 297 M |
-| Codec2 500A | 500 | 10,0 % | 35,1 % | 56,4 % | 180 ms | 0,6 M |
-| Codec2 700C | 700 | 8,4 % | 37,5 % | 81,9 % | 70 ms | |
-| **Claudec** | 600 | 11,0 % | 39,7 % | 48,1 % | 80 ms | 4,2 M |
-| **Claudec** | 400 | 17,6 % | 53,4 % | non mesuré | 80 ms | 4,2 M |
-
-Sur une liaison propre, Claudec n'est pas le plus intelligible sous 700 bit/s. Il l'est avec des bits faux.
 
 ## Essayer
 
@@ -79,7 +89,7 @@ build/claudec enc -l -b 600 < voix.s16 > voix.cldl
 build/claudec dec -l -b 600 < voix.cldl > sortie.s16
 ```
 
-À débit égal, il se fait mieux comprendre que le mode normal, au prix de 150 ms de retard au lieu de 80 ([mesures](COMPARAISON.md#mode-lent-de-claudec--résultats-provisoires)). En C : `claudec_encoder_create_mode(CLAUDEC_LOW)` et `claudec_decoder_create_mode(CLAUDEC_LOW)`.
+À débit égal, il se fait mieux comprendre que le mode normal, au prix de 150 ms de retard au lieu de 80 ([mesures](#sous-700-bits)). En C : `claudec_encoder_create_mode(CLAUDEC_LOW)` et `claudec_decoder_create_mode(CLAUDEC_LOW)`.
 
 Le modèle est `4f61f839`. Il ne décode pas les paquets du modèle provisoire `c878ed87`, qui l'a précédé dans ce dépôt.
 
@@ -107,13 +117,15 @@ claudec_decode_soft(dec, llr, 64, pcm);   /* décisions souples du modem */
 
 | Octets par paquet | Débit | Usage |
 |---:|---:|---|
-| 2 | 400 bit/s | dernier recours : liaisons très faibles |
-| 3 | 600 bit/s | HF difficile |
+| 2 | 400 bit/s | plutôt le mode lent, sauf si le retard compte plus que la compréhension |
+| 3 | 600 bit/s | idem |
 | 6 | 1200 bit/s | HF courante |
 | 8 | 1600 bit/s | bon compromis ; laisse la moitié d'une trame M17 pour des données ou un code correcteur |
 | 16 | 3200 bit/s | charge utile complète d'une trame M17 (128 bits toutes les 40 ms), pour un gain minime sur 1600 |
 
 Claudec est un codec : le modem, la synchronisation et le code correcteur restent à votre charge.
+
+En mode lent, 600 bit/s (6 octets toutes les 80 ms) est le bon réglage : 700 n'apporte presque rien, 300 perd beaucoup de mots.
 
 - **Protection inégale** : protéger d'abord les premiers octets, ce sont les plus importants.
 - **Décisions souples** : passer `llr = ln(P(1)/P(0))` pour chaque bit, 0 pour un bit effacé. L'ordre commence par le poids fort de l'octet 0.

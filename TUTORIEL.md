@@ -103,7 +103,9 @@ Un premier essai, avec tous les objectifs ci-dessus d'emblée, a été arrêté 
 1. **Phase rapide**, [`train/train_feat.py`](train/train_feat.py). Les réglages du synthétiseur suffisent pour calculer l'énergie que le son aura, sans le fabriquer. On la compare à l'original en décibels, avec un poids proportionnel à l'amplitude. Cette pondération suit mieux les mots perdus : corrélation de 0,47 en anglais et 0,44 en français, contre 0,25 et 0,11 sans elle ([`eval/choix_ecart.py`](eval/choix_ecart.py)). On traite environ quatre fois plus de parole par minute.
 2. **Affinage**, [`train/train_low.py`](train/train_low.py). L'écart pondéré de la phase rapide reste la référence ; on y ajoute le juge et le discriminateur, sur quelques extraits dont on fabrique le son.
 
-À la fin de la phase rapide : 11,2 % de mots faux en anglais et 33,1 % en français à 600 bit/s, contre 18,2 % et 47,4 % pour le mode normal. Détails dans [COMPARAISON.md](COMPARAISON.md#mode-lent-de-claudec--résultats-provisoires). L'affinage l'a amélioré à tous les débits : 10,0 % et 30,4 %.
+À la fin de la phase rapide : 11,2 % de mots faux en anglais et 33,1 % en français à 600 bit/s, contre 18,2 % et 47,4 % pour le mode normal. Après l'affinage : 10,0 % et 30,4 %. Détails dans [COMPARAISON.md](COMPARAISON.md#annexe--le-mode-lent-pendant-son-entraînement).
+
+Sur les phrases de test, jamais utilisées, le mode lent final donne 6,5 % en anglais et 24,7 % en français à 600 bit/s, contre 11,0 % et 39,7 % pour le mode normal. Attention : entre les deux modes, la durée des paquets, la taille du réseau et l'entraînement ont changé en même temps. On ne sait pas ce que chacun a apporté.
 
 ## 4. Les juges
 

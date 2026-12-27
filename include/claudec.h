@@ -2,7 +2,7 @@
  *
  * Audio : 16 kHz mono.  Deux modes, incompatibles entre eux :
  *   CLAUDEC_NORMAL : paquets de 40 ms, 2 à 16 octets (400 à 3200 bit/s), retard total 80 ms ;
- *   CLAUDEC_LOW    : paquets de 80 ms, 3 à 7 octets (300 à 700 bit/s), retard total 150 ms ; expérimental, absent sans model/claudec_low.bin.
+ *   CLAUDEC_LOW    : paquets de 80 ms, 3 à 7 octets (300 à 700 bit/s), retard total 150 ms, mieux compris sous 700 bit/s ; absent sans model/claudec_low.bin.
  * Les bits sont rangés par importance : tronquer un paquet donne le paquet du débit inférieur.
  * Aucune allocation après la création ; un encodeur et un décodeur sont indépendants (un par fil au plus).
  * Créer le premier encodeur ou décodeur de chaque mode depuis un seul fil.

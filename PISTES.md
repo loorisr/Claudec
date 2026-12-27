@@ -1,6 +1,8 @@
 # Pistes : un codec inspiré de Codec2, en mieux
 
-État au 27 décembre 2026 : **idée notée, rien n'est lancé.** On attend la fin de l'entraînement du mode lent avant de décider.
+État au 27 décembre 2026 : **idée notée, rien n'est lancé.**
+
+> **Mise à jour.** Ce document a été écrit avant la fin de l'entraînement du mode lent. Depuis, le [mode lent](COMPARAISON.md) devance 500A à débit égal en français (30,2 % contre 35,1 %) et avec des bits faux dans les deux langues. L'intérêt de cette piste est donc surtout la taille : faire aussi bien avec environ 1 M de paramètres. Il faudrait maintenant battre le mode lent, pas seulement 500A.
 
 ## Pourquoi cette piste
 
@@ -85,7 +87,7 @@ Répartition envisagée, par paquet de 80 ms :
 
 **Condition d'arrêt :** si, à 500 bit/s, l'étape 4 ne bat pas 500A sur le jeu de réglage (13,7 % en anglais, 40,4 % en français), la piste est abandonnée. Attention à l'anglais : 500A a été entraîné sur Mini LibriSpeech `dev-clean-2`, extrait du corpus d'où vient ce jeu de réglage. Il peut donc y être avantagé. Le jeu de test n'a pas ce problème.
 
-## De quoi s'inspire l'entraînement en cours ?
+## De quoi s'inspire l'entraînement du mode lent ?
 
 Le mode lent emprunte aux deux :
 

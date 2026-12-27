@@ -46,7 +46,7 @@ static int usage(void) {
           "claudec dec [-b debit] [-r freq]          < paquets     > audio.s16\n"
           "claudec sim [-b debit] [-r freq] [options]< audio.s16   > audio.s16   (codeur + canal + decodeur)\n"
           "  -b debit   400 a 3200 bit/s par pas de 200 (defaut 1600) ; un paquet = debit/200 octets = 40 ms\n"
-          "  -l         mode lent : 300 a 700 bit/s par pas de 100 (defaut 600) ; un paquet = debit/100 octets = 80 ms ; experimental\n"
+          "  -l         mode lent : 300 a 700 bit/s par pas de 100 (defaut 600) ; un paquet = debit/100 octets = 80 ms\n"
           "  -r freq    8000, 16000 (defaut) ou 48000 Hz\n"
           "  -e taux    sim : taux d'erreur binaire (decisions fermes), ex. 0.02\n"
           "  -s ebn0    sim : canal gaussien BPSK a Eb/N0 donne en dB, decisions souples\n"
