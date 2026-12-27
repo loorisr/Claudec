@@ -24,7 +24,7 @@ Recommandation tirée de tous les essais, au 27 décembre 2026. C'est pour l'ess
 
 **Envoyer 500 à 600 bit/s de voix et donner le reste du débit à un code correcteur**, plutôt qu'à plus de voix.
 
-Le fork [loorisr/codec2](https://github.com/loorisr/codec2#500a-over-hf-radio-channels) l'a déjà vérifié en simulation : même modem, même puissance, même largeur de bande, donc plus de protection pour 500A que pour 700C. Sur un canal HF moyen (MPP), 500A à 2 dB de rapport signal sur bruit obtient les mêmes notes de qualité que 700C à 12 dB.
+Le fork [loorisr/codec2](https://github.com/loorisr/codec2#500a-over-hf-radio-channels) l'a déjà vérifié en simulation : même modem, même puissance, même largeur de bande, donc plus de protection pour 500A que pour 700C. Sur un mauvais canal HF (MPP : évanouissements de 0,7 Hz, échos de 2 ms), 500A à 2 dB de rapport signal sur bruit obtient les mêmes notes de qualité que 700C à 12 dB.
 
 Le choix entre 500 et 600 bit/s n'est pas tranché. À 600 on comprend mieux sans code correcteur, à 500 on protège mieux.
 
