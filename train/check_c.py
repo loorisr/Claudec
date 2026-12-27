@@ -2,15 +2,16 @@
 import sys, subprocess, numpy as np, torch, soundfile as sf
 from model import *; from synth_eval import run
 ck, exe, wav = sys.argv[1:4]
-x, _ = sf.read(wav, dtype='float32'); x = x[:len(x) // 640 * 640]; pcm = np.round(x * 32767).astype('<i2'); x = pcm / np.float32(32768)
-M = Claudec(); M.load_state_dict(torch.load(ck, weights_only=True)["ema"], strict=False)
-sh = np.concatenate([np.zeros(480, np.float32), x])[:len(x)]          # le C reçoit l'audio 3 trames plus tard
-with torch.no_grad(): z = M.encode(torch.from_numpy(sh)[None])[0].numpy()
-bits = subprocess.run([exe, 'enc', '-b', '3200'], input=pcm.tobytes(), stdout=subprocess.PIPE, check=True).stdout
-b = np.unpackbits(np.frombuffer(bits, np.uint8)).reshape(-1, 128); n = min(len(b), len(z)) - 1
+sd = torch.load(ck, weights_only=True)["ema"]; low = 'enc.d2.weight' in sd; N, opt, sh = (56, ['-l', '-b', '700'], 960) if low else (128, ['-b', '3200'], 480)
+x, _ = sf.read(wav, dtype='float32'); x = x[:len(x) // 1280 * 1280]; pcm = np.round(x * 32767).astype('<i2'); x = pcm / np.float32(32768)
+M = ClaudecLow() if low else Claudec(); M.load_state_dict(sd, strict=False)
+x = np.concatenate([np.zeros(sh, np.float32), x])[:len(x)]            # le C reçoit l'audio 3 trames plus tard (6 en mode lent)
+with torch.no_grad(): z = M.encode(torch.from_numpy(x)[None])[0].numpy()
+bits = subprocess.run([exe, 'enc', *opt], input=pcm.tobytes(), stdout=subprocess.PIPE, check=True).stdout
+b = np.unpackbits(np.frombuffer(bits, np.uint8)).reshape(-1, N); n = min(len(b), len(z)) - 1
 print('bits identiques : %.3f %%' % (100 * np.mean((z[:n] >= 0) == b[:n])))
 # décodage des mêmes bits : comparaison des spectres (le bruit de synthèse diffère)
-y = np.frombuffer(subprocess.run([exe, 'dec', '-b', '3200'], input=bits, stdout=subprocess.PIPE, check=True).stdout, '<i2')[160:] / 32768          # le C sort 10 ms plus tard
+y = np.frombuffer(subprocess.run([exe, 'dec', *opt], input=bits, stdout=subprocess.PIPE, check=True).stdout, '<i2')[160:] / 32768          # le C sort 10 ms plus tard
 with torch.no_grad():
     from data import pulse_train, SINC
     gv, gn, lf = M.dec(torch.from_numpy(b.astype(np.float32) * 2 - 1)[None]); f = f0_decode(lf)[0].numpy().astype(np.float32)

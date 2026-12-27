@@ -128,6 +128,8 @@ L'entrée d'entraînement est bruitée (souffle, secteur, porteuses, brouhaha) m
 
 ## Réentraîner
 
+Explications pas à pas, choix des juges et tous les scripts : [TUTORIEL.md](TUTORIEL.md).
+
 ```sh
 pip install torch numpy scipy numba soundfile praat-parselmouth pyarrow
 python train/prepare.py archives/ corpus/                                   # FLEURS-R et LibriTTS-R

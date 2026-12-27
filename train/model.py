@@ -8,6 +8,7 @@ import numpy as np, torch, torch.nn as nn, torch.nn.functional as F
 
 FS, HOP, NFFT, NB, NLAG = 16000, 160, 512, 40, 96
 NBITS, LOOK, SUB = 128, 2, 4
+LBITS, LLOOK, LSUB = 56, 5, 8          # mode lent : 24 à 56 bits par paquet de 80 ms = 300 à 700 bit/s, retard 150 ms
 F0MIN, F0MAX, NF0 = 60.0, 500.0, 160
 
 def band_centers():
@@ -83,9 +84,34 @@ class Decoder(nn.Module):
         """b: (B, J, NBITS) bits souples dans [-1,1], 0 = inconnu -> log-gains voisé/bruit (B,4J,NB), logits f0"""
         x = F.silu(s.i(b)); x = x + s.g1(x)[0]; x = s.c1(x); x = x + s.g2(x)[0]
         x = F.silu(s.u(x)).reshape(b.shape[0], -1, s.a); x = s.c2(x); x = x + s.g3(x)[0]
-        y = s.o(x)
+        return s.gains(s.o(x))
+    def gains(s, y):
         g = 12 * torch.tanh(y[..., :2 * NB] / 6) - 5.0
         return g[..., :NB], g[..., NB:], y[..., 2 * NB:]
+
+class LowEncoder(Encoder):
+    """mode lent (paquets de 80 ms) : l'encodeur de base, puis un étage à 12,5 Hz"""
+    def __init__(s, h=320, H=320):
+        super().__init__(); s.d2 = nn.Linear(2 * h, H); s.g3 = nn.GRU(H, H, batch_first=True); s.c3 = Conv(H)
+        s.g4 = nn.GRU(H, H, batch_first=True); s.o = nn.Linear(H, LBITS)
+    def forward(s, f, hidden=False):
+        B, T, _ = f.shape
+        x = s.c1(F.silu(s.i(f))).reshape(B, T // SUB, -1)
+        x = F.silu(s.d(x)); x = x + s.g1(x)[0]; x = s.c2(x); h = x + s.g2(x)[0]
+        x = F.silu(s.d2(h.reshape(B, T // LSUB, -1))); x = x + s.g3(x)[0]; x = s.c3(x); x = x + s.g4(x)[0]
+        return (torch.tanh(s.o(x)), h) if hidden else torch.tanh(s.o(x))
+
+class LowDecoder(Decoder):
+    """mode lent : un étage à 12,5 Hz, puis le décodeur de base"""
+    def __init__(s, h=320, H=320):
+        super().__init__(); s.i = nn.Linear(LBITS, H); s.g4 = nn.GRU(H, H, batch_first=True); s.c4 = Conv(H)
+        s.g5 = nn.GRU(H, H, batch_first=True); s.u2 = nn.Linear(H, 2 * h)
+    def forward(s, b, hidden=False):
+        B = b.shape[0]
+        x = F.silu(s.i(b)); x = x + s.g4(x)[0]; x = s.c4(x); x = x + s.g5(x)[0]
+        x = F.silu(s.u2(x)).reshape(B, 2 * b.shape[1], -1); x = x + s.g1(x)[0]; x = s.c1(x); h = x + s.g2(x)[0]
+        x = F.silu(s.u(h)).reshape(B, -1, s.a); x = s.c2(x); x = x + s.g3(x)[0]
+        g = s.gains(s.o(x)); return (*g, h) if hidden else g
 
 class Synth(nn.Module):
     """filtrage à phase minimale de l'excitation (impulsions + bruit), recouvrement-addition"""
@@ -123,6 +149,18 @@ class Claudec(nn.Module):
     def __init__(s):
         super().__init__(); s.feat = Features(); s.enc = Encoder(); s.dec = Decoder(); s.syn = Synth()
         s.aux = nn.Linear(320, SUB * NF0)       # tête de pitch de l'encodeur : sert à l'entraînement seulement
+    look = LOOK
     def encode(s, x, hidden=False):
-        f = s.feat(F.pad(x, (0, LOOK * HOP)))[:, LOOK:]
+        f = s.feat(F.pad(x, (0, s.look * HOP)))[:, s.look:]
         return s.enc(f, hidden)
+
+class ClaudecLow(Claudec):
+    look = LLOOK
+    def __init__(s, sem=768):
+        super().__init__(); s.enc = LowEncoder(); s.dec = LowDecoder()
+        s.sem = nn.Linear(320, 2 * sem)         # têtes de sens (traits de Whisper) : entraînement seulement
+        s.sem2 = nn.Linear(320, 2 * sem)
+    def load_base(s, sd):
+        """reprend les poids du mode normal là où les formes coïncident"""
+        me = s.state_dict(); ok = {k: v for k, v in sd.items() if k in me and me[k].shape == v.shape and k not in ('enc.o.weight', 'enc.o.bias', 'dec.i.weight', 'dec.i.bias')}
+        s.load_state_dict(ok, strict=False); return len(ok)
