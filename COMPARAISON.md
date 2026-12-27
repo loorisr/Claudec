@@ -1,6 +1,6 @@
 # Comparaison des codecs vocaux sous 700 bit/s
 
-Mesures du 27 décembre 2026. Quatre codecs, les mêmes phrases, les mêmes juges.
+Mesures du 27 décembre 2026. Quatre codecs, les mêmes phrases, les mêmes juges. **RADE v2**, qui n'envoie pas de bits, est comparé à part : [sur l'air, face à RADE](#sur-lair-face-à-rade).
 
 | Codec | Débit | Source |
 |---|---:|---|
@@ -68,9 +68,61 @@ Entre les autres codecs :
 
 Le retard comprend le remplissage d'un paquet et l'attente du codeur et du décodeur, pas le calcul ni la transmission. Le calcul est mesuré sur un cœur de PC, codeur et décodeur ensemble ; pour ClariCodec, avec son code PyTorch par blocs de 80 ms, qui n'est pas optimisé.
 
+## Sur l'air, face à RADE
+
+[RADE v2](https://github.com/drowe67/radae) est le mode vocal à réseau de neurones de FreeDV. Il n'envoie pas de bits : le réseau produit directement les symboles radio. Pour le comparer aux codecs à bits, il faut donc tout faire passer par le même canal radio. Ici ce canal est **simulé**, rien n'a été émis.
+
+Mots faux en pour cent, **anglais / français**, le meilleur en gras, « – » si non mesuré :
+
+| Canal | Signal sur bruit | RADE v2 | Claudec lent 600 | Claudec lent 500 | Codec2 500A | Codec2 700C |
+|---|---:|---:|---:|---:|---:|---:|
+| Stable | sans bruit | **2,5** / **6,5** | – | 17,9 / 40,9 | 16,1 / 37,2 | 13,2 / 36,5 |
+| Stable | 2 dB | **3,6** / **11,3** | – | 17,9 / 40,9 | 16,1 / 37,2 | 13,2 / 36,8 |
+| Stable | -1 dB | **5,7** / **17,5** | 14,1 / 36,0 | 18,3 / 41,6 | 16,6 / 38,6 | 14,5 / 39,8 |
+| Stable | -3 dB | **9,8** / **25,7** | 16,8 / 40,3 | 19,1 / 42,5 | 20,5 / 42,5 | 73,9 / 83,3 |
+| Stable | -5 dB | **20,7** / **42,5** | 50,3 / 71,1 | 44,3 / 66,0 | 68,4 / 78,9 | 99,9 / 97,2 |
+| Stable | -7 dB | **60,1** / **74,8** | 93,4 / 94,5 | 91,4 / 94,4 | 98,2 / 95,6 | – |
+| Évanouissements | 12 dB | **3,3** / **8,1** | 15,7 / 36,4 | 18,7 / 41,9 | 17,8 / 38,9 | 16,5 / 40,9 |
+| Évanouissements | 6 dB | **4,6** / **11,5** | 17,0 / 39,3 | 20,5 / 43,3 | 21,2 / 41,0 | 22,5 / 48,4 |
+| Évanouissements | 3 dB | **7,2** / **16,9** | 22,8 / 44,5 | 24,9 / 46,1 | 27,5 / 48,1 | 37,6 / 58,9 |
+| Évanouissements | 0 dB | **13,8** / **28,7** | 36,0 / 56,1 | 36,4 / 56,4 | 41,4 / 60,2 | 65,9 / 77,4 |
+| Évanouissements | -3 dB | **30,7** / **48,5** | 68,0 / 79,0 | 64,6 / 75,7 | 75,0 / 80,1 | – |
+
+- **RADE v2 gagne partout, et de loin.** L'écart avec chaque codec à bits est significatif dans toutes les conditions mesurées et dans les deux langues.
+- **RADE à 0 dB fait au moins aussi bien que Claudec 600 à 12 dB**, sur le canal à évanouissements : 13,8 / 28,7 contre 15,7 / 36,4.
+- **RADE lâche entre -5 et -7 dB**, les codecs à bits entre -3 et -5 dB, Codec2 700C dès -3 dB.
+- **Sans bruit, RADE v2 perd très peu** : 2,5 / 6,5, dont 1,8 / 5,3 pour son seul vocodeur. L'original donne 1,8 / 4,9.
+- **Entre codecs à bits, le mode lent tient mieux quand le signal est faible.** À -5 dB sur canal stable, à 0 et -3 dB avec évanouissements, il devance 500A à débit égal dans les deux langues. Avec un bon signal, 500A l'égale en anglais et le devance en français de 3,7 points, à cause du défaut décrit plus bas.
+- **600 plutôt que 500 bit/s** pour le mode lent jusqu'à -3 dB sur canal stable et 3 dB avec évanouissements. Quand le signal est encore plus faible, 500 fait aussi bien ou mieux.
+
+La BLU, avec le compresseur que RADE utilise dans ses propres comparaisons :
+
+| BLU, signal sur bruit | sans bruit | 20 dB | 12 dB | 10 dB | 6 dB | 5 dB | 3 dB | 2 dB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Canal stable | 3,5 / 8,3 | 3,9 / 10,6 | – | 7,6 / 23,2 | – | 16,0 / 39,8 | – | 26,9 / 56,5 |
+| Évanouissements | – | 5,8 / 17,7 | 12,8 / 31,9 | – | 29,3 / 56,7 | – | 44,1 / 69,0 | – |
+
+À compréhension égale, **RADE v2 demande environ 12 dB de moins que la BLU** en puissance moyenne : à -3 dB sur canal stable, il fait presque aussi bien que la BLU à 10 dB. L'écart serait d'environ 18 dB à puissance de crête égale : les crêtes de la BLU sont à 10 dB au-dessus de la moyenne, celles de RADE et du modem à 4 dB.
+
+| | RADE v2 | Codecs à bits, avec ce modem |
+|---|---:|---:|
+| Largeur des porteuses | 875 Hz | 1 050 Hz |
+| Retard total, estimé | 0,1 s | 0,6 s |
+| Paramètres | 3,2 M, vocodeur compris | 0,6 M (500A), 7,7 M (mode lent) |
+
+### Ce que ce test a révélé sur Claudec
+
+**Le mode lent se dégrade quand il tourne longtemps sans repartir à zéro.** Les autres tableaux de ce document sont mesurés phrase par phrase, codec remis à zéro à chaque fois. Ici tout s'enchaîne pendant près d'une demi-heure, et le mode lent à 500 bit/s passe de 30,2 % à 40,9 % de mots faux en français, sans aucun bruit. RADE, Codec2 et le mode normal ne montrent rien de comparable.
+
+- La dérive s'installe en moins d'une minute, puis se stabilise. Elle vient du codeur et du décodeur.
+- **En attendant une correction** : recréer le codeur, ou appeler `claudec_encoder_reset`, à chaque appui sur l'alternat, et `claudec_decoder_reset` à chaque nouvelle émission reçue.
+- Un remède sans réentraînement existe : deux copies qui se relaient toutes les 15 secondes. Sur 24 phrases, 32,5 % de mots faux au lieu de 42,2 %. Il n'est pas encore dans le code.
+- **Cela ne change pas le classement.** Phrase par phrase et sans aucun bruit, le mode lent à 600 bit/s est à 24,7 % en français. RADE fait à peu près autant à -3 dB.
+
 ## Ce qu'il faut en retenir
 
-- **Parmi les petits codecs, le mode lent de Claudec est le plus intelligible sur ces phrases.** Il devance Codec2 700C à débit égal dans les deux langues. Il devance Codec2 500A à débit égal en français ; en anglais l'écart n'est pas démontré.
+- **Pour parler en HF, RADE v2 est nettement meilleur que tous ces codecs**, Claudec compris, en compréhension et en retard. Un codec à bits garde son intérêt pour passer par un modem existant, un réseau numérique, un relais ou un enregistrement.
+- **Parmi les petits codecs à bits, le mode lent de Claudec est le plus intelligible sur ces phrases**, à condition de le [remettre à zéro à chaque passage](#ce-que-ce-test-a-révélé-sur-claudec). Il devance Codec2 700C à débit égal dans les deux langues. Il devance Codec2 500A à débit égal en français ; en anglais l'écart n'est pas démontré.
 - **Il résiste bien aux erreurs.** Avec 3 % de bits faux et sans code correcteur, à 500 bit/s, il fait presque deux fois moins de mots faux que 500A en anglais, et un tiers de moins en français.
 - **ClariCodec reste loin devant à 300 bit/s**, et devant tous en anglais. Il est aussi 40 fois plus gros que le mode lent, et ne tourne pas en direct sur un PC tel quel. En français, qu'il n'a pas appris, le mode lent à 500 bit/s l'égale et à 600 le dépasse.
 - **600 bit/s est le bon débit du mode lent.** 700 n'apporte rien de démontré ; 300 perd beaucoup de mots.
@@ -89,13 +141,16 @@ Pour refaire ces mesures : [`eval/tout.sh`](eval/tout.sh), expliqué dans le [tu
 - **Bits faux** : tirés au hasard, décisions fermes, sans code correcteur. En pratique, un débit plus bas laisse plus de place au code correcteur, ce que ce tableau ne montre pas.
 - **Codec2 sort en 8 kHz** : le son est converti en 16 kHz avant la mesure, ce qui pénalise un peu son PESQ large bande.
 - **STOI et PESQ** sont calculés après avoir retiré le retard.
+- **Test radio** : [`eval/radio.sh`](eval/radio.sh). RADE v2 est au commit `d0ab895`, modèle `250725`, avec son propre récepteur ; seuls deux calculs ont été accélérés, sans changer la sortie. Les codecs à bits passent par le modem OFDM et le code correcteur (224,112) de FreeDV 700D, en paquets de 160 ms. Pour 500A, c'est la chaîne `hf500a` du fork. Le mode lent à 500 bit/s utilise exactement la même.
+- **Canal radio** : programme `ch` de Codec2, le même pour tous. Le rapport signal sur bruit est mesuré dans 3 kHz, sur la puissance moyenne. « Évanouissements » est le canal MPP : 0,7 Hz de vitesse, deux trajets décalés de 2 ms, le même tirage pour tous. Les phrases sont mises bout à bout : 26 minutes en français, 29 en anglais.
+- **Juges du test radio** : le même juge français ; en anglais, `stt_en_fastconformer_ctc_large`, plus rapide. Les chiffres anglais de cette section ne se comparent donc pas à ceux des autres tableaux.
 
 ## Limites
 
 - **Le mode lent joue un peu à domicile.** Il a été entraîné en partie sur LibriSpeech et sur Multilingual LibriSpeech français : d'autres locuteurs et d'autres phrases, mais le même genre d'enregistrements, des livres audio. Ce n'est pas le cas du français pour les autres codecs. L'écart pourrait être plus faible sur une autre voix ou un autre micro.
 - Une reconnaissance vocale n'est pas une oreille. Aucun test d'écoute humaine n'a été fait, et le français des livres audio lus n'est pas une conversation radio.
 - Les pourcentages dépendent beaucoup du juge. Avec Whisper small sur 50 autres phrases, Claudec 600 passait devant 700C (voir le [README](README.md#résultats)) ; les juges utilisés ici sont plus fiables, et c'est leur classement qu'il faut retenir.
-- Rien n'a été essayé sur l'air ni sur un vrai téléphone.
+- Rien n'a été essayé sur l'air ni sur un vrai téléphone. Le canal simulé n'a ni brouillage, ni parasites, ni ampli saturé, et les stations y sont parfaitement calées en fréquence.
 
 ## Annexe : le mode lent pendant son entraînement
 

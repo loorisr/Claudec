@@ -1,0 +1,66 @@
+--- a/unittest/hf500a.c
++++ b/unittest/hfgen.c
+@@ -43,7 +43,8 @@
+ #define MAX_FAILED_CHECKS 14 /* more than this: LDPC output not reliable */
+ 
+ /* index of the 500A codec bit that is sent again as repeat bit i */
+-static int repeat_index(int i) { return i < 16 ? i : 40 + (i - 16); }
++static int G_nd = 80, G_soft = 1;
++static int repeat_index(int i) { int r = (112 - G_nd) / 2; return i < r ? i : G_nd / 2 + (i - r); }
+ 
+ static void tx(struct OFDM *ofdm, struct LDPC *ldpc, int ndata) {
+   int nsam = ofdm_get_samples_per_packet(ofdm);
+@@ -84,7 +85,7 @@
+   /* FreeDV 700D uses a fixed Es/No, that also works best for 700C here.  500A
+      uses the LLRs as soft decisions, so needs a measured one. */
+   float EsNo = 3.0;
+-  if (ndata == NDATA_500A) {
++  if (G_soft) {
+     EsNo = powf(10.0, ofdm_esno_est_calc(ofdm->rx_np, NSYM) / 10.0);
+     EsNo = fmaxf(0.3, fminf(30.0, EsNo));
+   }
+@@ -102,7 +103,7 @@
+   int failed = ldpc->NumberParityBits - checks > MAX_FAILED_CHECKS;
+   for (int i = 0; i < ndata; i++) {
+     soft[i] = 1.0 - 2.0 * bits[i];
+-    if (failed && ndata == NDATA_500A)
++    if (failed && G_soft)
+       soft[i] = 0.4 * soft[i] + 0.5 * tanhf(llr[i] / 2.0);
+   }
+ }
+@@ -145,28 +146,11 @@
+ }
+ 
+ int main(int argc, char *argv[]) {
+-  if (argc != 3 || (strcmp(argv[1], "tx") && strcmp(argv[1], "rx")) ||
+-      (strcmp(argv[2], "500A") && strcmp(argv[2], "700C"))) {
+-    fprintf(stderr, "usage: %s tx|rx 500A|700C < in > out\n", argv[0]);
+-    return 1;
+-  }
+-  int ndata = strcmp(argv[2], "500A") ? NDATA_700C : NDATA_500A;
+-
+-  struct OFDM_CONFIG config;
+-  ofdm_init_mode("700D", &config);
+-  struct OFDM *ofdm = ofdm_create(&config);
+-  struct LDPC ldpc;
+-  ldpc_codes_setup(&ldpc, "HRA_112_112");
+-  if (ndata == NDATA_500A) {
+-    ldpc.protection_mode = LDPC_PROT_2020; /* unused data bits aren't sent */
+-    set_data_bits_per_frame(&ldpc, ndata);
+-  }
+-
+-  if (!strcmp(argv[1], "tx"))
+-    tx(ofdm, &ldpc, ndata);
+-  else
+-    rx(ofdm, &ldpc, ndata);
+-
+-  ofdm_destroy(ofdm);
+-  return 0;
++  if (argc != 4) return 1;                 /* tx|rx  bits par paquet  souple 0|1 */
++  int ndata = G_nd = atoi(argv[2]); G_soft = atoi(argv[3]);
++  struct OFDM_CONFIG config; ofdm_init_mode("700D", &config);
++  struct OFDM *ofdm = ofdm_create(&config); struct LDPC ldpc; ldpc_codes_setup(&ldpc, "HRA_112_112");
++  if (ndata != 112) { ldpc.protection_mode = LDPC_PROT_2020; set_data_bits_per_frame(&ldpc, ndata); }
++  if (!strcmp(argv[1], "tx")) tx(ofdm, &ldpc, ndata); else rx(ofdm, &ldpc, ndata);
++  ofdm_destroy(ofdm); return 0;
+ }

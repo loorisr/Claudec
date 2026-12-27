@@ -268,5 +268,7 @@ Les phrases de test exactes sont dans [`eval/phrases_en.txt`](eval/phrases_en.tx
 | `hauteur.py` | combien de mots coûte une hauteur de voix mal décodée |
 | `page.js` | vérifie la page de démonstration dans un navigateur |
 | `tout.sh` | toute la comparaison d'un seul coup |
+| `radio.py`, `hfgen.patch` | banc radio : RADE v2, Claudec, Codec2 et BLU à travers le même canal HF simulé |
+| `radio.sh` | toute la comparaison radio d'un seul coup |
 
-Ces scripts sont ceux des mesures publiées, remis au propre : chemins en arguments, commandes de lancement regroupées dans `tout.sh`.
+Ces scripts sont ceux des mesures publiées, remis au propre : chemins en arguments, commandes de lancement regroupées dans `tout.sh` et `radio.sh`.
